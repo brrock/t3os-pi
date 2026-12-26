@@ -599,6 +599,40 @@ class GitTmpPacksTests(unittest.TestCase):
                 status, detail = doctor.limits_git_tmp_packs(self._box(home))
         self.assertEqual((status, detail), (doctor.OK, "1 leftover packs"))
 
+    def test_depth_4_directories_are_not_scanned_with_scandir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            leaf_repo = home / "code/a/b/c/d4-repo"
+            leaf_plain = home / "code/a/b/c/d4-plain"
+            self._add_pack(leaf_repo, "tmp_pack_d4", 100)
+            leaf_plain.mkdir(parents=True)
+            (leaf_plain / "file.txt").write_text("x")
+            scanned = []
+            real_scandir = os.scandir
+
+            def spy(path="."):
+                scanned.append(str(path))
+                return real_scandir(path)
+
+            with mock.patch.object(doctor.os, "scandir", side_effect=spy):
+                status, detail = doctor.limits_git_tmp_packs(self._box(home))
+        self.assertEqual((status, detail), (doctor.OK, "1 leftover packs"))
+        self.assertNotIn(str(leaf_repo), scanned)
+        self.assertNotIn(str(leaf_plain), scanned)
+
+    def test_nested_repo_is_found_in_deferred_pass_and_symlinked_dirs_are_not_followed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            outer = home / "code/outer"
+            self._add_pack(outer, "tmp_pack_outer", 100)
+            nested = outer / "vendor/sub/nested"  # depth 4 inside outer's working tree
+            self._add_pack(nested, "tmp_pack_nested", 200)
+            target = home / "outside-repo"
+            self._add_pack(target, "tmp_pack_outside", 2 * 10**9)
+            (outer / "link-dir").symlink_to(target)
+            status, detail = doctor.limits_git_tmp_packs(self._box(home))
+        self.assertEqual((status, detail), (doctor.OK, "2 leftover packs"))
+
     def test_nested_repo_inside_a_repo_is_still_found_when_time_allows(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
