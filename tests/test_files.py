@@ -66,6 +66,12 @@ class FileTests(unittest.TestCase):
             for path in (ROOT / folder).iterdir():
                 self.assertTrue(path.stat().st_mode & 0o100, path)
 
+    def test_ssh_from_ghostty_and_kitty_finds_the_terminal(self):
+        links = (ROOT / "etc/tmpfiles.d/t3os-terminals.conf").read_text()
+        for name in ("ghostty", "kitty"):
+            self.assertIn(f"\nL /usr/share/terminfo/x/xterm-{name} - - - - "
+                          f"/usr/share/terminfo/{name[0]}/{name}\n", links)
+
     def test_background_job_command_keeps_shell_variables(self):
         # Without the option, systemd empties ${VAR} before the shell of the job sees it.
         commands = re.findall(r"`(systemd-run [^`]*)`", (ROOT / "etc/t3os/AGENTS.md").read_text())
