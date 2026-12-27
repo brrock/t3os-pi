@@ -979,6 +979,8 @@ def version_status(history: str, newest: str) -> Result:
         return SKIP, f"{detail}, cannot read the newest release"
     if number(mine.get("version")) < number(release["version"]):
         return WARN, f"{detail}, and {release['version']} is out: {RELEASES}"
+    if number(mine.get("version")) > number(release["version"]):
+        return WARN, f"{detail}, withdrawn. The newest release is {name(release)}"
     if mine.get("commit") == release.get("commit") and not mine.get("modified"):
         return OK, f"{detail}, the newest release"
     return OK, f"{detail}, not a released build. The newest release is {name(release)}"
