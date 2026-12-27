@@ -173,12 +173,13 @@ class DesktopMcpTests(unittest.TestCase):
             run.return_value = subprocess.CompletedProcess([], 0, b"", b"")
             self.assertEqual(server.key("ctrl+a"), "ok")
 
-    def test_drag_rejects_a_negative_x_before_it_presses_the_button(self):
+    def test_drag_rejects_negative_coordinates_before_it_presses_the_button(self):
         server = load_server()
         with mock.patch.object(server, "run") as run:
-            for start, end in [(400, -10), (400, -430), (-1, 400)]:
-                with self.assertRaisesRegex(ValueError, "non-negative x"):
-                    server.drag(start, 250, end, 250)
+            for coords in [(400, 250, -10, 250), (400, 250, -430, 250), (-1, 250, 400, 250),
+                           (400, -4, 400, 250), (400, 250, 400, -10)]:
+                with self.assertRaisesRegex(ValueError, "non-negative coordinates"):
+                    server.drag(*coords)
             run.assert_not_called()
 
     def test_drag_ends_with_three_motions_over_the_target(self):

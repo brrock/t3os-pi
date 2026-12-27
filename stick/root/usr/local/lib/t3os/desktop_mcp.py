@@ -370,9 +370,9 @@ def move(x: int, y: int) -> str:
 @tool
 def drag(x1: int, y1: int, x2: int, y2: int) -> str:
     """Drag with the left button from (x1, y1) to (x2, y2)."""
-    # xdotool takes a negative x for an option. A failure after mousedown leaves the button down.
-    if x1 < 0 or x2 < 0:
-        raise ValueError("drag needs non-negative x coordinates")
+    # xdotool takes negative coordinates for options. A failure after mousedown leaves the button down.
+    if x1 < 0 or y1 < 0 or x2 < 0 or y2 < 0:
+        raise ValueError("drag needs non-negative coordinates")
     # Openbox starts the drag on the first motion. Give it a second one to move the window.
     # A drop on a page in Chrome needs three motions over the target. abs() keeps them on screen.
     end = [arg for x in (abs(x2 - 2), abs(x2 - 1), x2) for arg in ("mousemove", str(x), str(y2), "sleep", "0.02")]
