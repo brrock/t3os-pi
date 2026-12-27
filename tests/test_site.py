@@ -37,15 +37,18 @@ class SiteTests(unittest.TestCase):
         command = re.search(r"^curl .*t3os\.tar\.gz.*$", README, re.M).group()
         self.assertIn(f"\n{command}\n", (ROOT / "docs/setup-by-hand.md").read_text())
         # The next line of the prompt says to use ~/t3os if it exists.
-        for curl, works in (("tar czf ~/t3os.tar.gz -C ~/new t3os", True), ("return 22", False),
-                            ("echo cut >~/t3os.tar.gz; return 18", False)):
-            with self.subTest(curl=curl), tempfile.TemporaryDirectory() as tmp:
+        good = "tar czf ~/t3os.tar.gz -C ~/new t3os"
+        for bad in ("return 22", "echo cut >~/t3os.tar.gz; return 18", "echo '<html>' >~/t3os.tar.gz",
+                    "tar czf ~/t3os.tar.gz -C ~/new/t3os setup"):
+            with self.subTest(bad=bad), tempfile.TemporaryDirectory() as tmp:
                 Path(tmp, "new/t3os/setup").mkdir(parents=True)
-                result = subprocess.run(["bash", "-c", f"curl() {{ {curl}; }}\n{command}"], capture_output=True,
-                                        env={"HOME": tmp, "PATH": "/usr/bin:/bin"})
-                self.assertEqual(result.returncode == 0, works, result.stderr)
-                self.assertEqual(Path(tmp, "t3os").exists(), works)
-                self.assertEqual(Path(tmp, "t3os/setup").exists(), works)
+                Path(tmp, "new/t3os/setup/PLAYBOOK.md").touch()
+                for curl, works in ((bad, False), (good, True)):
+                    result = subprocess.run(["bash", "-c", f"curl() {{ {curl}; }}\n{command}"], capture_output=True,
+                                            env={"HOME": tmp, "PATH": "/usr/bin:/bin"})
+                    self.assertEqual(result.returncode == 0, works, result.stderr)
+                    self.assertEqual(Path(tmp, "t3os").exists(), works)
+                    self.assertEqual(Path(tmp, "t3os/setup/PLAYBOOK.md").is_file(), works)
 
     def test_files_on_the_page_exist(self):
         for path in re.findall(r'(?:href="|url\(|t3os\.dev)(/[\w./-]+\.\w+)', PAGE):
