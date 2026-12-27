@@ -1,6 +1,7 @@
 """The letter and the setup prompt are in the README and on t3os.dev. They must stay the same."""
 import html
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 README = (ROOT / "README.md").read_text()
+DOWNLOAD = re.search(r"^curl .*t3os\.tar\.gz.*$", README, re.M).group()
 PAGE = (ROOT / "site/public/index.html").read_text()
 
 
@@ -33,9 +35,12 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(link.split("?")[0], "https://app.t3.codes/new")
         self.assertEqual(parse_qs(urlsplit(link).query), {"prompt": [prompt]})
 
+    @unittest.skipUnless(shutil.which("fish"), "needs fish")
+    def test_fish_can_parse_the_setup_command(self):
+        subprocess.run(["fish", "--no-config", "--no-execute", "-c", DOWNLOAD], check=True)
+
     def test_a_failed_download_leaves_no_folder(self):
-        command = re.search(r"^curl .*t3os\.tar\.gz.*$", README, re.M).group()
-        self.assertIn(f"\n{command}\n", (ROOT / "docs/setup-by-hand.md").read_text())
+        self.assertIn(f"\n{DOWNLOAD}\n", (ROOT / "docs/setup-by-hand.md").read_text())
         # The next line of the prompt says to use ~/t3os if it exists.
         good = "tar czf ~/t3os.tar.gz -C ~/new t3os"
         for bad in ("return 22", "echo cut >~/t3os.tar.gz; return 18", "echo '<html>' >~/t3os.tar.gz",
@@ -44,7 +49,7 @@ class SiteTests(unittest.TestCase):
                 Path(tmp, "new/t3os/setup").mkdir(parents=True)
                 Path(tmp, "new/t3os/setup/PLAYBOOK.md").touch()
                 for curl, works in ((bad, False), (good, True)):
-                    result = subprocess.run(["bash", "-c", f"curl() {{ {curl}; }}\n{command}"], capture_output=True,
+                    result = subprocess.run(["bash", "-c", f"curl() {{ {curl}; }}\n{DOWNLOAD}"], capture_output=True,
                                             env={"HOME": tmp, "PATH": "/usr/bin:/bin"})
                     self.assertEqual(result.returncode == 0, works, result.stderr)
                     self.assertEqual(Path(tmp, "t3os").exists(), works)
