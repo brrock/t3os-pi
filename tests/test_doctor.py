@@ -450,9 +450,19 @@ class ParserTests(unittest.TestCase):
 
         escaped_quote = json.dumps({
             "err": f"{mark}BEGIN PGP PRIVATE KEY BLOCK{mark}\r\n"
-                   'Comment: user\'s "backup"\r\n\r\nMIIEpAIBAAKCAQEA/foo/1234/5678'
+                   'Comment: user\'s "backup"\r\n\r\nMIIEpAIBAAKCAQEA/foo/1234/5678\r\nssh: Permission denied'
         })
-        self.assertEqual(clean(escaped_quote), '{"err": "[redacted]"}')
+        self.assertEqual(clean(escaped_quote), '{"err": "[redacted]\\r\\nssh: Permission denied"}')
+
+        # Surrounding quotes on truncated raw and single-quoted escaped bodies stay intact.
+        self.assertEqual(clean(f'"{mark}BEGIN PRIVATE KEY{mark}\nMIIEpAIBAAKCAQEA/foo/1234/5678"'), '"[redacted]"')
+        self.assertEqual(clean(f"'{mark}BEGIN PRIVATE KEY{mark}\\nMIIEpAIBAAKCAQEA/foo/1234/5678'"), "'[redacted]'")
+
+        # Repeated escaped tabs followed by a real newline stay strictly linear-time.
+        tab_bomb = f"{mark}BEGIN PGP PRIVATE KEY BLOCK{mark}\\nComment: " + ("\\t" * 2000) + "\nssh: ok"
+        start = doctor.time.monotonic()
+        self.assertEqual(clean(tab_bomb), "[redacted]\nssh: ok")
+        self.assertLess(doctor.time.monotonic() - start, 1.0)
 
         # A truncated block must not swallow diagnostics before a later complete block.
         mixed = (f"{mark}BEGIN PRIVATE KEY{mark}\nMIIEpAIBAAKCAQEA/foo/1234/5678\n"
