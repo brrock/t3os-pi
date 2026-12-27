@@ -57,7 +57,15 @@ if [[ $desktop_mode == 0 ]]; then
   exit 0
 fi
 
-"${apt[@]}" install "${screen_packages[@]}"
+install_screen_pkgs=()
+for pkg in "${screen_packages[@]}"; do
+  # Debian 12 (Raspberry Pi OS Bookworm) bundles DejaVu Mono inside fonts-dejavu-core.
+  if [[ $pkg == fonts-dejavu-mono ]] && command -v apt-cache >/dev/null 2>&1 && ! apt-cache show "$pkg" >/dev/null 2>&1; then
+    continue
+  fi
+  install_screen_pkgs+=("$pkg")
+done
+"${apt[@]}" install "${install_screen_pkgs[@]}"
 # GPU access (/dev/dri) for the agent screen and the apps on it, KVM for
 # Android emulators and VMs, and Pi hardware groups when present. T3 Code sees
 # new groups after a reboot.

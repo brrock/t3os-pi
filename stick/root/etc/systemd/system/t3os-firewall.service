@@ -10,7 +10,7 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/sbin/nft -f /etc/t3os/firewall.nft
 ExecReload=/usr/sbin/nft -f /etc/t3os/firewall.nft
-ExecStop=/usr/sbin/nft destroy table inet t3os
+ExecStop=-/usr/sbin/nft delete table inet t3os
 
 [Install]
 WantedBy=sysinit.target

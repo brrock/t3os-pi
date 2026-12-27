@@ -8,7 +8,9 @@
 # To see how much it refused: sudo nft list table inet t3os
 #
 # ufw stays off. It does not cover the ports that Docker publishes.
-destroy table inet t3os
+# Works on both nftables 1.0.6 (Debian 12 / Raspberry Pi OS) and 1.1+ (Ubuntu 26.04).
+table inet t3os
+delete table inet t3os
 table inet t3os {
   set public_tcp { type inet_service; flags interval; elements = { 22 } }     # SSH, keys only
   set public_udp { type inet_service; flags interval; elements = { 41641 } }  # Tailscale

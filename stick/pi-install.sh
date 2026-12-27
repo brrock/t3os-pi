@@ -10,14 +10,15 @@
 #   stick/pi-install.sh --dry-run                   check hardware and show plan
 #
 # Options:
-#   --reboot          Reboot immediately after staging completes.
-#   --keep-host-key   Keep the Pi's existing SSH host keys instead of installing
-#                     the t3os ed25519 host key.
-#   --keep-network    Leave existing netplan / NetworkManager configs untouched.
-#   --dry-run         Validate hardware and settings and print the plan; change nothing.
-#   --force           Allow running on non-Pi arm64 Linux or re-staging an already
-#                     installed box.
-#   -h, --help        Show this help.
+#   --reboot              Reboot immediately after staging completes.
+#   --keep-host-key       Keep the Pi's existing SSH host keys instead of installing
+#                         the t3os ed25519 host key.
+#   --keep-network        Leave existing netplan / NetworkManager configs untouched.
+#   --allow-password-ssh  Keep SSH password authentication enabled alongside SSH keys.
+#   --dry-run             Validate hardware and settings and print the plan; change nothing.
+#   --force               Allow running on non-Pi arm64 Linux or re-staging an already
+#                         installed box.
+#   -h, --help            Show this help.
 #
 # Settings come from environment variables or T3OS_CONFIG (same keys as build.sh).
 # When run directly on a Pi without extra config, it reuses the current login user,
@@ -30,6 +31,7 @@ fail() { echo "pi-install: $*" >&2; exit 1; }
 reboot_now=0
 keep_host_key=0
 keep_network=0
+allow_password_ssh=0
 dry_run=0
 force=0
 while (($#)); do
@@ -37,6 +39,7 @@ while (($#)); do
     --reboot) reboot_now=1 ;;
     --keep-host-key) keep_host_key=1 ;;
     --keep-network) keep_network=1 ;;
+    --allow-password-ssh) allow_password_ssh=1 ;;
     --dry-run) dry_run=1 ;;
     --force) force=1 ;;
     -h | --help)
@@ -325,6 +328,13 @@ p.write_text("\n".join(l for l in p.read_text().splitlines() if not l.startswith
   fi
 fi
 
+if ((allow_password_ssh)) && [[ -f "$t/etc/ssh/sshd_config.d/00-t3os.conf" ]]; then
+  python3 -c 'import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+text = p.read_text().replace("PasswordAuthentication no", "PasswordAuthentication yes").replace("KbdInteractiveAuthentication no", "KbdInteractiveAuthentication yes")
+p.write_text(text)' "$t/etc/ssh/sshd_config.d/00-t3os.conf"
+fi
+
 # 5. Optional Wi-Fi and Tailscale credentials.
 if [[ -n ${WIFI_SSID:-} ]]; then
   python3 - "$WIFI_SSID" 3<<<"${WIFI_PASS:?WIFI_PASS_FILE is required with WIFI_SSID}" \
@@ -393,7 +403,8 @@ fi
 if [[ -z $prefix_dir ]] && command -v systemctl >/dev/null 2>&1; then
   systemctl daemon-reload
   systemctl enable t3os-firstboot.service t3os-wifi.service hw-watchdog-load.service \
-    net-watchdog.timer chrony-wait.service cpu-performance.service t3os-kernel-check.service t3os-firewall.service
+    net-watchdog.timer cpu-performance.service t3os-kernel-check.service t3os-firewall.service
+  systemctl enable chrony-wait.service 2>/dev/null || true
   systemctl mask sleep.target suspend.target hibernate.target \
     hybrid-sleep.target suspend-then-hibernate.target tmp.mount
   /usr/local/lib/t3os/console "first boot pending (reboot to install)"
