@@ -745,11 +745,11 @@ def screen_vnc(box: Box) -> Result:
         if sep and re.fullmatch(r"59\d\d", port):
             number = int(port)
             ports.add(number)
-            if not loopback_host(host):
+            if not loopback_host(host) and not host.strip("[]").endswith("%tailscale0"):  # `tailscale serve` listens there
                 exposed.add(number)
     issues = []
     if exposed and MANIFEST.exists():
-        issues.append("VNC listens outside loopback on " + ", ".join(map(str, sorted(exposed))))
+        issues.append("VNC listens outside loopback and tailnet on " + ", ".join(map(str, sorted(exposed))))
     if 5999 in ports and MANIFEST.exists():
         # Xvnc can listen on :99 before desktop.sh has set the password.
         try:

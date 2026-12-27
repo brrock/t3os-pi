@@ -86,22 +86,26 @@ class VncTests(unittest.TestCase):
             self.assertEqual(doctor.screen_vnc(box), (doctor.OK, "VNC on 5999"))
 
             doctor.MANIFEST.touch()
+            tailnet_ip = "100." + "64.0.1"
             for ss_out, expected in (
                 ("LISTEN 0 5 127.0.0.1:5999 0.0.0.0:*\nLISTEN 0 5 [::1]:5999 [::]:*\n"
+                 f"LISTEN 0 5 {tailnet_ip}%tailscale0:5999 0.0.0.0:*\n"
+                 "LISTEN 0 5 [2001:db8::1]%tailscale0:5914 [::]:*\n"
+                 "LISTEN 0 5 [2001:db8::1%tailscale0]:5915 [::]:*\n"
                  "LISTEN 0 5 127.0.0.1%lo:5911 0.0.0.0:*\nLISTEN 0 5 [::1]%lo:5912 [::]:*\n"
                  "LISTEN 0 5 [::ffff:127.0.0.1]:5913 [::]:*\n"
                  "LISTEN 0 5 0.0.0.0:22 0.0.0.0:*\nLISTEN 0 5 *:15999 *:*\n",
-                 (doctor.OK, "VNC on 5911, 5912, 5913, 5999")),
+                 (doctor.OK, "VNC on 5911, 5912, 5913, 5914, 5915, 5999")),
                 ("LISTEN 0 5 0.0.0.0:5999 0.0.0.0:*\n",
-                 (doctor.WARN, "VNC listens outside loopback on 5999")),
+                 (doctor.WARN, "VNC listens outside loopback and tailnet on 5999")),
                 ("LISTEN 0 5 *:5911 *:*\nLISTEN 0 5 [::]:5999 [::]:*\n",
-                 (doctor.WARN, "VNC listens outside loopback on 5911, 5999")),
+                 (doctor.WARN, "VNC listens outside loopback and tailnet on 5911, 5999")),
                 ("LISTEN 0 5 127.0.0.1:5999 0.0.0.0:*\nLISTEN 0 5 [::]:5999 [::]:*\n",
-                 (doctor.WARN, "VNC listens outside loopback on 5999")),
+                 (doctor.WARN, "VNC listens outside loopback and tailnet on 5999")),
                 ("LISTEN 0 5 192.0.2.10:5911 0.0.0.0:*\nLISTEN 0 5 127.0.0.1:5999 0.0.0.0:*\n",
-                 (doctor.WARN, "VNC listens outside loopback on 5911")),
+                 (doctor.WARN, "VNC listens outside loopback and tailnet on 5911")),
                 ("LISTEN 0 5 [::ffff:192.0.2.10]:5911 [::]:*\n",
-                 (doctor.WARN, "VNC listens outside loopback on 5911")),
+                 (doctor.WARN, "VNC listens outside loopback and tailnet on 5911")),
             ):
                 with self.subTest(ss_out=ss_out):
                     run.return_value = (0, ss_out, "")
@@ -112,7 +116,7 @@ class VncTests(unittest.TestCase):
             run.return_value = (0, "LISTEN 0 5 0.0.0.0:5999 0.0.0.0:*\n", "")
             status, detail = doctor.screen_vnc(box)
             self.assertEqual(status, doctor.WARN)
-            self.assertIn("outside loopback on 5999", detail)
+            self.assertIn("outside loopback and tailnet on 5999", detail)
             self.assertIn("stick/desktop.sh", detail)
 
 
