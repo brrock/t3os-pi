@@ -500,6 +500,15 @@ class GitTmpPacksTests(unittest.TestCase):
         self.assertEqual(status, doctor.FAIL)
         self.assertIn("1 leftover git tmp_pack files", detail)
 
+    def test_a_shortcut_to_a_repo_does_not_count_the_same_pack_twice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            repo = home / "code/project"
+            self._add_pack(repo, "tmp_pack_shared", 26 * 10**9)
+            (home / "src").symlink_to(repo, target_is_directory=True)
+            status, detail = doctor.limits_git_tmp_packs(self._box(home))
+        self.assertEqual((status, detail), (doctor.WARN, "1 leftover git tmp_pack files, 26 GB"))
+
 
 if __name__ == "__main__":
     unittest.main()

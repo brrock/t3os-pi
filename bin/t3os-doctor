@@ -1235,9 +1235,13 @@ def limits_git_tmp_packs(box: Box) -> Result:
                 if has_git:
                     for pack in Path(dirpath, ".git/objects/pack").glob("tmp_pack_*"):
                         try:
-                            count, size = count + 1, size + pack.stat().st_size
+                            info = pack.stat()
                         except FileNotFoundError:
                             continue  # Git finished and renamed the pack after glob found it.
+                        key = (info.st_dev, info.st_ino)
+                        if key not in seen:
+                            seen.add(key)
+                            count, size = count + 1, size + info.st_size
                 depth = start_depth + len(Path(dirpath).relative_to(start).parts)
                 kids = [d for d in dirs if d != "node_modules" and not d.startswith(".")] if depth < 4 else []
                 if defer_repo and has_git and depth > 0:
