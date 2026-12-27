@@ -1,5 +1,5 @@
 [Unit]
-Description=Update Codex and Claude Code to their latest releases
+Description=Update Codex, Claude Code and Antigravity to their latest releases
 
 [Service]
 Type=oneshot

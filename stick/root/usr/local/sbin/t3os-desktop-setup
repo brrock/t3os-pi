@@ -1,9 +1,9 @@
 #!/bin/bash
 # Installs the agent screen, run as root: Xvnc on :99 with openbox, Google
-# Chrome, and the desktop MCP server for Claude Code and Codex. It also gives
-# both agents the box manifest (/etc/t3os/AGENTS.md) and the shell hook that
-# points their shell commands at their own screen. The first boot runs it, and
-# desktop.sh runs it on boxes built before the stick had it.
+# Chrome, and the desktop MCP server for Claude Code, Codex and Antigravity. It
+# also gives those agents the box manifest (/etc/t3os/AGENTS.md) and the shell
+# hook that points their shell commands at their own screen. The first boot runs
+# it, and desktop.sh runs it on boxes built before the stick had it.
 # Per-user setup (VNC password, MCP registration) is in desktop.sh.
 set -euo pipefail
 # needrestart must not restart services under running agents.
@@ -14,14 +14,20 @@ apt=(apt-get -y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef
 . /usr/local/lib/t3os/packages.sh
 . /etc/t3os/settings 2>/dev/null || true
 user=${T3OS_USER:-${SUDO_USER:-$(id -un 1000)}}
-
 # Claude Code loads the manifest as managed memory. Codex has no file for
 # that, so its managed config gets a copy, with the same shell hook as
 # /etc/claude-code/managed-settings.json (and no shell snapshot, which would
-# undo the hook). Run this again after editing it.
+# undo the hook). Antigravity loads the manifest and SessionStart notice from
+# the t3os plugin linked into ~/.gemini/config/plugins/t3os. Run this again
+# after editing AGENTS.md.
 write_agent_manifests() {
-  mkdir -p /etc/claude-code /etc/codex
+  mkdir -p /etc/claude-code /etc/codex /etc/t3os/antigravity-plugin/rules
   ln -sfn /etc/t3os/AGENTS.md /etc/claude-code/CLAUDE.md
+  ln -sfn /etc/t3os/AGENTS.md /etc/t3os/antigravity-plugin/rules/AGENTS.md
+  if [[ $(id -u) -eq 0 ]] && home=$(getent passwd "$user" 2>/dev/null | cut -d: -f6) && [[ -n $home && -d $home ]]; then
+    runuser -u "$user" -- mkdir -p "$home/.gemini/config/plugins"
+    runuser -u "$user" -- ln -sfn /etc/t3os/antigravity-plugin "$home/.gemini/config/plugins/t3os"
+  fi
   python3 - <<'PY'
 import json
 manifest = open("/etc/t3os/AGENTS.md").read()
@@ -38,7 +44,7 @@ PY
 
 # On low-RAM Raspberry Pis (< 1.8 GB RAM: Pi 3+, Zero 2 W, Pi 4 1GB), keep the
 # system headless unless T3OS_DESKTOP=1 was explicitly requested. Always install
-# the agent manifests so Claude Code and Codex still know about the box.
+# the agent manifests so Claude Code, Codex and Antigravity still know about the box.
 desktop_mode=${T3OS_DESKTOP:-auto}
 if [[ $desktop_mode == auto && ( ${T3OS_TARGET:-} == pi || -r /proc/device-tree/model ) ]] &&
   grep -qi 'raspberry pi' /proc/device-tree/model 2>/dev/null; then

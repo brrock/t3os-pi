@@ -5,7 +5,7 @@ on the user's own computer (the "setup machine") or directly on their Raspberry 
 t3os-pi turns a 64-bit Raspberry Pi or spare amd64 PC (the "box") into a machine that
 agents use: it prepares an SD card / SSD image (or stages directly on the Pi to install
 at reboot), joins the user's network (and tailnet, if they have one), and runs Claude
-Code, Codex, and T3 Code with a screen per agent.
+Code, Codex, Antigravity, and T3 Code with a screen per agent.
 
 Your job: get the user from nothing to a working box they can use from T3
 Code, with as little work for them as possible. You do the computer work. The
@@ -142,6 +142,9 @@ Run these checks in parallel. They take seconds. Section 4 turns them into the p
   Print names and URLs, never the values of keys.
 - **Codex here.** `~/.codex/auth.json` is only a hint (never copy it). Does
   `~/.codex/config.toml` have `model_provider` or a `[model_providers.*]` table?
+- **Antigravity here.** `agy login --status` (exits 0 if signed in) is only a hint
+  (never copy credentials). Does `~/.gemini/antigravity-cli/settings.json` set a custom
+  `modelProvider`?
 - **T3 Code here.** `t3 --version`, or the name of the app. "nightly" in it means nightly.
   `t3 connect status --json` with `"linked": true` means that they use T3 Connect. It does
   not show the email of the account. Section 6 asks for it in private. Missing
@@ -166,7 +169,7 @@ Choose each line yourself:
 | Network | The Wi-Fi network at the top of the saved list. Ethernet always works too, so never ask about it |
 | Tailscale | Yes if this machine is on a tailnet. The user clicks one login link after the install, so no key is needed. Without a tailnet, leave the line out |
 | Who can SSH in | Only this computer's public key (each key has full control). Note they can ask to add their GitHub keys |
-| Claude Code, Codex | As on this machine, skipping providers off in T3 Code. Local sign-in is only a hint. Copy a proxy or API key; a Claude subscription makes a new token with `claude setup-token`; Codex signs in on the PC. On "no Claude" or "no Codex", leave the CLI unsigned in |
+| Claude Code, Codex, Antigravity | As on this machine, skipping providers off in T3 Code. Local sign-in is only a hint. Copy a proxy or API key; a Claude subscription makes a new token with `claude setup-token`; Codex and Antigravity sign in on the PC. On "no Claude", "no Codex" or "no Antigravity", leave the CLI unsigned in |
 | GitHub | If `gh` is signed in: sign in to their existing account (not a new account; never copy this machine's login), new SSH key on the PC, same git name. Mention signed commits only when signing is on here; say nothing when off |
 | What gets copied | One row per login, key or password leaving this computer, with source, never the value. Include a Claude subscription token (e.g. "A new Claude login for the PC", from `claude setup-token`). Do not list t3os's SSH host key here; explain in the USB drive note that it is a separate key t3os uses (not the user's own key) |
 | T3 Code | The channel on this machine, or stable |
@@ -228,7 +231,7 @@ end, with your best guess. These are the cases:
   and ask if you may erase this one or if they have another.
 - Nothing is on Wi-Fi here, and nothing is saved: say that the PC needs a cable. A network
   with no password, a user name or a sign-in page (work, school, hotel) needs one too.
-- Neither Claude Code nor Codex is signed in here: ask which one they want on the PC.
+- None of Claude Code, Codex or Antigravity is signed in here: ask which one they want on the PC.
 
 Do not ask for the model of the PC, what is on its disk, or things that already have a
 default. If they want several PCs from one drive, a console password, a Tailscale key
@@ -455,7 +458,7 @@ box with the separate `t3` volume, before pairing or starting work.
 
 Do all of this without asking. The plan covers it. Run from `~/t3os`. Start with
 Tailscale, because a proxy can be reachable only there. Then the agent screens, and wait for
-the end: `desktop.sh` writes the settings of Claude Code and Codex too, and can restart the
+the end: `desktop.sh` writes the settings of Claude Code, Codex and Antigravity too, and can restart the
 box's services. Run the rest in parallel.
 
 - **Tailscale,** when no auth key was on the drive. Run this in the background. It prints a
@@ -523,8 +526,13 @@ box's services. Run the rest in parallel.
     `~/.codex/config.toml` on the box. Keep what is in that file. A top-level key goes
     above the first table.
   - API key: pipe it to `codex login --with-api-key`.
-- **T3 Code:** skip this if the user does not use it. `ssh <name>`, then `claude` or
-  `codex`, is enough. The box's server already accepts devices on its own
+- **Antigravity,** if in the plan (otherwise leave it unsigned in):
+  - Never copy Google credentials from this computer. Run `ssh -t <name> agy login --no-browser`
+    (or have the user sign in via T3 Code under Settings → Providers → Antigravity for the PC).
+    `agy login --no-browser` prints a sign-in URL to open here and asks to paste the
+    authorization code.
+- **T3 Code:** skip this if the user does not use it. `ssh <name>`, then `claude`, `codex`
+  or `agy`, is enough. The box's server already accepts devices on its own
   network and tailnet that have a pairing code. Use the first way that fits:
   - T3 Connect, when this machine uses it (or the user asked for it). There is no link to paste, and the box then
     appears on each device of the account. Do this at the same time
@@ -562,8 +570,9 @@ box's services. Run the rest in parallel.
   enabled, `jobs.t3-connect-log` reports the last state in the final MiB of
   the service log. Verify public access from a second device. A working SSH
   session can hide a missing DNS record.
-- Live checks on the box (only for signed-in providers): `claude -p "Reply with only: ok" </dev/null`, and
-  `codex exec --skip-git-repo-check "Reply with only: ok" </dev/null`. Over SSH, Codex
+- Live checks on the box (only for signed-in providers): `claude -p "Reply with only: ok" </dev/null`,
+  `codex exec --skip-git-repo-check "Reply with only: ok" </dev/null`, and
+  `agy -p "Reply with only: ok" </dev/null`. Over SSH, Codex
   waits forever without the `</dev/null`.
 - Check `screen.display` for the shared viewer and `screen.browser` for a
   sandboxed headless click in the login environment. `screen.spaces` queries
@@ -595,14 +604,14 @@ Then offer (do none without a yes):
 
 - Link the two computers so agents on one can send work to the other (Settings,
   Environments, Linked environments, Link; one-way unless they tick **Also link ... back**).
-- Copy their skills (`~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`, where they
-  exist) after checking for passwords and local paths.
+- Copy their skills (`~/.claude/skills`, `~/.codex/skills`, `~/.gemini/config/skills`,
+  `~/.agents/skills`, where they exist) after checking for passwords and local paths.
 - Match settings on the PC: to change only the PC, pick it under "Applying settings for ..."
   at the top of Settings. To copy a value to every connected computer, choose **All
   environments**, open the layers icon next to a differing setting, and click **Apply to
   all** (offline computers keep their values).
-- Turn on other providers they use here, such as Antigravity (Settings, Providers, choose
-  the PC; turn it on, install it there if missing, and click **Sign in**).
+- Turn on other providers they use here in T3 Code (Settings, Providers, choose
+  the PC; turn it on and click **Sign in**).
 
 End with a short summary:
 

@@ -163,6 +163,7 @@ browser on your computer.
 ```sh
 ssh -t t3os claude auth login
 ssh -t t3os codex login --device-auth
+ssh -t t3os agy login --no-browser
 ssh -t t3os gh auth login --hostname github.com --git-protocol ssh --web
 ```
 

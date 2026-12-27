@@ -73,6 +73,7 @@ AGENT_SHELL = "/usr/local/lib/t3os/agent-shell.sh"
 DESKTOP_MCP = "/usr/local/lib/t3os/desktop_mcp.py"
 CLAUDE_MANAGED = Path("/etc/claude-code")
 CODEX_MANAGED = Path("/etc/codex/managed_config.toml")
+AGENT_SHELL_ENV = Path("/etc/environment.d/90-t3os-agent-shell.conf")
 CDP_PORT = 9222
 RELEASES = "https://github.com/brrock/t3os-pi/releases"
 CLOCK_REFERENCES = ("https://www.google.com", "https://www.cloudflare.com")
@@ -525,7 +526,16 @@ def sandbox_harness(box: Box) -> Result:
         approval = toml_top(codex, "approval_policy") or "default"
         parts.append(f"codex {sandbox}/{approval}")
         status = status if (sandbox, approval) == ("danger-full-access", "never") else WARN
-    return (status, ", ".join(parts)) if parts else (SKIP, "no Claude or Codex config")
+    try:
+        agy = json.loads(read(box.home / ".gemini/antigravity-cli/settings.json", "null"))
+    except ValueError:
+        agy = None
+    if isinstance(agy, dict):
+        perms = agy.get("permissions") or {}
+        mode = perms.get("toolPermission") or perms.get("mode") or "default"
+        parts.append(f"antigravity {mode}")
+        status = status if mode == "always-proceed" else WARN
+    return (status, ", ".join(parts)) if parts else (SKIP, "no Claude, Codex or Antigravity config")
 
 
 # tools: batteries included
@@ -908,12 +918,21 @@ def screen_desktop_mcp(box: Box) -> Result:
     settings = read(box.home / ".codex/config.toml")
     codex = re.search(r"^[ \t]*\[mcp_servers\.desktop\][ \t]*(?:#[^\n]*)?\n(.*?)(?=^[ \t]*\[|\Z)",
                       toml_no_multiline(settings), re.M | re.S)
+    try:
+        parsed_agy = json.loads(read(box.home / ".gemini/config/mcp_config.json", "{}"))
+        agy_servers = parsed_agy.get("mcpServers") if isinstance(parsed_agy, dict) else None
+        agy = agy_servers.get("desktop") if isinstance(agy_servers, dict) else None
+    except ValueError:
+        agy = None
     problems = [] if claude else ["not set up in Claude Code"]
     if not codex:
         problems.append("not set up in Codex")
     elif not re.search(r"""^\s*default_tools_approval_mode\s*=\s*(["'])approve\1""", codex.group(1), re.M):
         problems.append("Codex asks at each call, and `codex exec` cannot answer")
+    if not agy:
+        problems.append("not set up in Antigravity")
     claude_command = desktop_mcp_command(claude) if claude else None
+    codex_command = None
     if claude:
         if claude_command:
             tools, error = mcp_tools(claude_command, box.env)
@@ -941,7 +960,18 @@ def screen_desktop_mcp(box: Box) -> Result:
                 tools, error = mcp_tools(codex_command, box.env)
                 if "screenshot" not in tools:
                     problems.append("the desktop server does not start in Codex: " + (error or "no screenshot tool"))
-    return (FAIL, "; ".join(problems)) if problems else (OK, "Claude Code and Codex")
+    if agy:
+        if isinstance(agy, dict) and agy.get("disabled") is True:
+            problems.append("disabled in Antigravity")
+        else:
+            agy_command = desktop_mcp_command(agy)
+            if not agy_command:
+                problems.append(f"Antigravity must start the desktop server with /usr/bin/python3 {DESKTOP_MCP}")
+            elif agy_command not in (claude_command, codex_command):
+                tools, error = mcp_tools(agy_command, box.env)
+                if "screenshot" not in tools:
+                    problems.append("the desktop server does not start in Antigravity: " + (error or "no screenshot tool"))
+    return (FAIL, "; ".join(problems)) if problems else (OK, "Claude Code, Codex and Antigravity")
 
 
 @check("screen", "agent-shell", linux_only=True)
@@ -956,11 +986,13 @@ def screen_agent_shell(box: Box) -> Result:
         issues.append("Claude SessionStart hook missing")
     if any(line not in codex for line in (f'BASH_ENV = "{AGENT_SHELL}"', 'T3OS_AGENT = "codex"', "shell_snapshot = false")):
         issues.append("Codex settings are out of date; run: sudo t3os-desktop-setup")
+    if f"BASH_ENV={AGENT_SHELL}" not in read(AGENT_SHELL_ENV):
+        issues.append("Antigravity shell hook missing")
     if ":99" in (box.plain.get("DISPLAY"), box.env.get("DISPLAY")):
         issues.append("shell inherits shared :99")
     if "DISPLAY=:99" in box.t3_env:
         issues.append("T3 server still has DISPLAY=:99")
-    return (WARN, "; ".join(issues)) if issues else (OK, "Claude and Codex hooks configured")
+    return (WARN, "; ".join(issues)) if issues else (OK, "Claude, Codex and Antigravity hooks configured")
 
 
 # manifest: the box describes itself
@@ -987,14 +1019,30 @@ def codex_has_manifest(manifest: str) -> bool:
         return False
 
 
+def antigravity_plugin_enabled(home: Path) -> bool:
+    try:
+        cfg = json.loads(read(home / ".gemini/config/config.json") or "{}")
+    except ValueError:
+        cfg = {}
+    plugin = (cfg.get("plugins") or {}).get("t3os") if isinstance(cfg, dict) else None
+    return not (isinstance(plugin, dict) and plugin.get("enabled") is False)
+
+
 @check("manifest", "linked")
 def manifest_linked(box: Box) -> Result:
     manifest = read(MANIFEST)
-    loaded = {  # Claude Code: managed memory or the user file; Codex: managed config or the user file
+    loaded = {  # Claude Code: managed memory or the user file; Codex: managed config or the user file; Antigravity: t3os plugin or global rules
         "Claude Code": bool(manifest) and read(CLAUDE_MANAGED / "CLAUDE.md") == manifest
         or str(MANIFEST) in read(box.home / ".claude/CLAUDE.md"),
         "Codex": bool(manifest) and codex_has_manifest(manifest)
         or str(MANIFEST) in read(box.home / ".codex/AGENTS.md"),
+        "Antigravity": bool(manifest) and (
+            (antigravity_plugin_enabled(box.home)
+             and read(box.home / ".gemini/config/plugins/t3os/rules/AGENTS.md") == manifest)
+            or any(read(box.home / path) == manifest or str(MANIFEST) in read(box.home / path)
+                   for path in (".gemini/config/AGENTS.md", ".gemini/config/GEMINI.md",
+                                ".gemini/AGENTS.md", ".gemini/GEMINI.md"))
+        ),
     }
     unlinked = [name for name, ok in loaded.items() if not ok]
     return (WARN, "the manifest is not loaded in " + ", ".join(unlinked)) if unlinked else (OK, "")

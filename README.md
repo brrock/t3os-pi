@@ -57,7 +57,7 @@ See [Raspberry Pi support](docs/raspberry-pi.md) for the full Pi model matrix (P
 
 ### Let an agent set it up
 
-Open a coding agent (T3 Code, Claude Code, or Codex) **either on your host Mac/Linux computer** (to flash an SD card / USB drive) **or directly on the Raspberry Pi** (to stage and install at reboot). Paste this:
+Open a coding agent (T3 Code, Claude Code, Antigravity or Codex) **either on your host Mac/Linux computer** (to flash an SD card / USB drive) **or directly on the Raspberry Pi** (to stage and install at reboot). Paste this:
 
 ```text
 Set up t3os-pi for me. Run this command, then follow ~/t3os/setup/PLAYBOOK.md:
@@ -88,7 +88,7 @@ has the longer story.
 - **It counts itself once.** After the install, the PC sends us one anonymous "install
   completed" ping. [See all of it, or turn it off](docs/security.md#what-t3os-sends).
 
-It installs normal Ubuntu 26.04 Server with Claude Code, Codex, [T3 Code](https://t3.codes)
+It installs normal Ubuntu 26.04 Server with Claude Code, Codex, Antigravity, [T3 Code](https://t3.codes)
 and the settings that agents need. It is not a new Linux distribution.
 
 ## What you need
@@ -97,7 +97,7 @@ and the settings that agents need. It is not a new Linux distribution.
 - **Or a 64-bit Raspberry Pi:** Pi 5, Pi 500, Pi 500+, CM5, Pi 4B, Pi 400, CM4/CM4S, Pi 3B, Pi 3B+, Pi 3A+, Zero 2 W, or Pi 2B v1.2, with a 16 GB+ microSD card, USB SSD, NVMe HAT, or eMMC. Prepare the card on a host Mac/Linux (`stick/build-pi.sh`) **or** stage directly on the Pi to install at reboot (`sudo stick/pi-install.sh`). See [Raspberry Pi support](docs/raspberry-pi.md).
 - A Mac or Linux computer with about 10 GB free (to build a PC USB stick or host-prepared Pi SD card). Windows may work through WSL2, but nobody has tried it on a real PC.
 - An Ethernet cable for the first start, if you can. Wi-Fi also works.
-- A Claude or ChatGPT account, or an API key
+- A Claude, ChatGPT or Google account, or an API key
 - Optional: [Tailscale](https://tailscale.com), to reach the box from anywhere
 
 No spare PC yet? [Try it in a virtual machine](docs/setup-by-hand.md#try-it-in-a-virtual-machine).
@@ -330,7 +330,7 @@ virtual machine on 2026-12-20. Where no real hardware was tested, the text says 
 
 ### The doctor prints warnings on a healthy PC
 
-A `WARN` for `sandbox.harness` is normal. Claude Code and Codex ask for permission when you
+A `WARN` for `sandbox.harness` is normal. Claude Code, Codex and Antigravity ask for permission when you
 start them over SSH. In T3 Code you choose this for each thread. Look at all other lines.
 
 ### Raspberry Pi 4 or 5 does not boot the flashed Ubuntu 26.04 image
@@ -380,6 +380,6 @@ sudo apt-get update && sudo apt-get install -y linux-image-generic-hwe-26.04-edg
 
 [MIT](LICENSE). t3os is a set of scripts. Your computer builds the installer from
 Ubuntu and a file of packages from Ubuntu, GitHub and Tailscale, which comes with each
-release. Your PC downloads Claude Code, Codex, Chrome and the other tools from
+release. Your PC downloads Claude Code, Codex, Antigravity, Chrome and the other tools from
 their makers. Their terms apply to you. Ubuntu is a trademark of Canonical. t3os is
 not made or endorsed by Canonical, Anthropic, OpenAI, Google or Tailscale.

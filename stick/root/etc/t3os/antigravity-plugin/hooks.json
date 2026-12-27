@@ -1,0 +1,11 @@
+{
+  "t3os-update-notice": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "/usr/local/bin/t3os update --notice --antigravity",
+        "timeout": 10
+      }
+    ]
+  }
+}

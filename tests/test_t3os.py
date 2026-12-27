@@ -539,6 +539,26 @@ class UpdateTests(CommandTests):
             hooks = json.loads((BOX / file).read_text())["hooks"]["SessionStart"]
             commands = [hook["command"] for group in hooks for hook in group["hooks"]]
             self.assertIn("/usr/local/bin/t3os update --notice", commands, file)
+        agy_hooks = json.loads((BOX / "etc/t3os/antigravity-plugin/hooks.json").read_text())
+        agy_commands = [hook["command"] for spec in agy_hooks.values() for hook in spec.get("SessionStart", [])]
+        self.assertIn("/usr/local/bin/t3os update --notice --antigravity", agy_commands)
+
+    def test_antigravity_notice_emits_protojson(self):
+        self.publish(NEXT)
+        code, out = self.run_command("update", "--notice", "--antigravity")
+        self.assertEqual(code, 0)
+        payload = json.loads(out)
+        self.assertIn("t3os 0.0.10 is out", payload["injectSteps"][0]["systemMessage"]["systemMessage"])
+        self.run_command("update", "told")
+        code, out = self.run_command("update", "--notice", "--antigravity")
+        self.assertEqual((code, json.loads(out)), (0, {}))
+        with mock.patch.object(t3os, "CACHE", Path("/dev/null/x")):
+            code, out = self.run_command("update", "--notice", "--antigravity")
+            self.assertEqual((code, json.loads(out)), (0, {}))
+
+    def test_agent_detects_antigravity(self):
+        with mock.patch.dict(os.environ, {"ANTIGRAVITY_AGENT": "1"}, clear=True):
+            self.assertEqual(t3os.agent(), "antigravity")
 
 
 class DoctorTests(unittest.TestCase):

@@ -243,18 +243,20 @@ class DesktopMcpTests(unittest.TestCase):
             box.home, box.env = Path(tmp), {}
             server = {"command": "/usr/bin/python3", "args": [script]}
             (box.home / ".claude.json").write_text(json.dumps({"mcpServers": {"desktop": server}}))
+            (box.home / ".gemini/config").mkdir(parents=True)
+            (box.home / ".gemini/config/mcp_config.json").write_text(json.dumps({"mcpServers": {"desktop": server}}))
             (box.home / ".codex").mkdir()
             for text, status, detail, started in (
-                (settings, doctor.OK, "Claude Code and Codex", 1),
+                (settings, doctor.OK, "Claude Code, Codex and Antigravity", 1),
                 (settings.replace("/usr/bin/", ""), doctor.FAIL, "Codex must start", 1),
-                (settings.replace("default_", "  default_").replace('["', '["-u", "'), doctor.OK, "Claude Code and Codex", 2),
+                (settings.replace("default_", "  default_").replace('["', '["-u", "'), doctor.OK, "Claude Code, Codex and Antigravity", 2),
                 ("", doctor.FAIL, "not set up in Codex", 1),
                 (settings.replace("default_", "# default_"), doctor.FAIL, "Codex asks", 1),
                 (settings + "enabled = false\n", doctor.FAIL, "disabled in Codex", 1),
                 (settings + "enabled = \n", doctor.FAIL, "Codex cannot read", 1),
                 (settings + settings, doctor.FAIL, "Codex cannot read", 1),
-                (settings.replace("[mcp", "  [mcp"), doctor.OK, "Claude Code and Codex", 1),
-                (settings.replace('"approve"', "'approve'"), doctor.OK, "Claude Code and Codex", 1),
+                (settings.replace("[mcp", "  [mcp"), doctor.OK, "Claude Code, Codex and Antigravity", 1),
+                (settings.replace('"approve"', "'approve'"), doctor.OK, "Claude Code, Codex and Antigravity", 1),
                 (settings.replace("default_", "# default_") + '  [mcp_servers.other]\n  default_tools_approval_mode = "approve"\n',
                  doctor.FAIL, "Codex asks", 1),
                 (settings.replace(f'["{script}"]', "[1]"), doctor.FAIL, "Codex must start", 1),
@@ -311,6 +313,7 @@ class DesktopMcpTests(unittest.TestCase):
             self.assertEqual(status, doctor.FAIL)
             self.assertIn("Claude Code must start", message)
             self.assertIn("Codex must start", message)
+            self.assertIn("not set up in Antigravity", message)
             self.assertEqual(probe.call_count, 0)
 
     def test_example_desktop_header_in_multiline_codex_instructions_is_ignored(self):
@@ -322,6 +325,8 @@ class DesktopMcpTests(unittest.TestCase):
             box.home, box.env = Path(tmp), {}
             server = {"command": "/usr/bin/python3", "args": [script]}
             (box.home / ".claude.json").write_text(json.dumps({"mcpServers": {"desktop": server}}))
+            (box.home / ".gemini/config").mkdir(parents=True)
+            (box.home / ".gemini/config/mcp_config.json").write_text(json.dumps({"mcpServers": {"desktop": server}}))
             (box.home / ".codex").mkdir()
             for quote in ('"""', "'''"):
                 example = f'developer_instructions = {quote}\n[mcp_servers.desktop]\ncommand = "echo"\n{quote}\n'
@@ -330,7 +335,71 @@ class DesktopMcpTests(unittest.TestCase):
                     self.assertEqual(doctor.screen_desktop_mcp(box), (doctor.FAIL, "not set up in Codex"))
                 with self.subTest(quote=quote, has_real=True):
                     (box.home / ".codex/config.toml").write_text(example + "\n" + real)
-                    self.assertEqual(doctor.screen_desktop_mcp(box), (doctor.OK, "Claude Code and Codex"))
+                    self.assertEqual(doctor.screen_desktop_mcp(box), (doctor.OK, "Claude Code, Codex and Antigravity"))
+
+    @unittest.skipIf(sys.version_info < (3, 11), "needs tomllib")
+    def test_antigravity_settings_are_checked_and_allowlisted(self):
+        script = "/usr/local/lib/t3os/desktop_mcp.py"
+        box = object.__new__(doctor.Box)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(doctor, "mcp_tools", return_value=(["screenshot"], "")) as probe:
+            box.home, box.env = Path(tmp), {}
+            server = {"command": "/usr/bin/python3", "args": [script]}
+            (box.home / ".claude.json").write_text(json.dumps({"mcpServers": {"desktop": server}}))
+            (box.home / ".codex").mkdir()
+            (box.home / ".codex/config.toml").write_text(
+                f'[mcp_servers.desktop]\ndefault_tools_approval_mode = "approve"\ncommand = "/usr/bin/python3"\nargs = ["{script}"]\n')
+            cfg = box.home / ".gemini/config/mcp_config.json"
+            cfg.parent.mkdir(parents=True)
+            for payload, status, detail, started in (
+                ({"mcpServers": {"desktop": {**server, "disabled": False}}}, doctor.OK, "Claude Code, Codex and Antigravity", 1),
+                ({"mcpServers": {"desktop": {"command": "/usr/bin/python3", "args": ["-u", script]}}}, doctor.OK, "Claude Code, Codex and Antigravity", 2),
+                ({"mcpServers": {"desktop": {**server, "disabled": True}}}, doctor.FAIL, "disabled in Antigravity", 1),
+                ({"mcpServers": {"desktop": {"command": "/usr/bin/touch", "args": ["/tmp/x"]}}}, doctor.FAIL, "Antigravity must start", 1),
+                ({}, doctor.FAIL, "not set up in Antigravity", 1),
+            ):
+                with self.subTest(payload=payload):
+                    cfg.write_text(json.dumps(payload))
+                    probe.reset_mock()
+                    result = doctor.screen_desktop_mcp(box)
+                    self.assertEqual(result[0], status)
+                    self.assertIn(detail, result[1])
+                    self.assertEqual(probe.call_count, started)
+
+    def test_manifest_linked_checks_antigravity_plugin_and_global_rules(self):
+        box = object.__new__(doctor.Box)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            box.home = root / "home"
+            manifest = root / "AGENTS.md"
+            manifest.write_text("# This box runs t3os\n")
+            claude_dir = root / "claude-code"
+            claude_dir.mkdir()
+            (claude_dir / "CLAUDE.md").write_text(manifest.read_text())
+            codex_cfg = root / "managed_config.toml"
+            codex_cfg.write_text(f"developer_instructions = {json.dumps(manifest.read_text())}\n")
+            with mock.patch.multiple(doctor, MANIFEST=manifest, CLAUDE_MANAGED=claude_dir, CODEX_MANAGED=codex_cfg):
+                self.assertEqual(doctor.manifest_linked(box), (doctor.WARN, "the manifest is not loaded in Antigravity"))
+                plugin_rule = box.home / ".gemini/config/plugins/t3os/rules/AGENTS.md"
+                plugin_rule.parent.mkdir(parents=True)
+                plugin_rule.write_text(manifest.read_text())
+                self.assertEqual(doctor.manifest_linked(box), (doctor.OK, ""))
+                (box.home / ".gemini/config/config.json").write_text(json.dumps({"plugins": {"t3os": {"enabled": False}}}))
+                self.assertEqual(doctor.manifest_linked(box), (doctor.WARN, "the manifest is not loaded in Antigravity"))
+                (box.home / ".gemini/config/AGENTS.md").write_text(f"Read {manifest}\n")
+                self.assertEqual(doctor.manifest_linked(box), (doctor.OK, ""))
+
+    def test_sandbox_harness_reports_antigravity_settings(self):
+        box = object.__new__(doctor.Box)
+        box.claude = None
+        with tempfile.TemporaryDirectory() as tmp:
+            box.home = Path(tmp)
+            self.assertEqual(doctor.sandbox_harness(box)[0], doctor.SKIP)
+            settings = box.home / ".gemini/antigravity-cli/settings.json"
+            settings.parent.mkdir(parents=True)
+            settings.write_text(json.dumps({"permissions": {"toolPermission": "proceed-in-sandbox"}}))
+            self.assertEqual(doctor.sandbox_harness(box), (doctor.WARN, "antigravity proceed-in-sandbox"))
+            settings.write_text(json.dumps({"permissions": {"toolPermission": "always-proceed"}}))
+            self.assertEqual(doctor.sandbox_harness(box), (doctor.OK, "antigravity always-proceed"))
 
 
 class ParserTests(unittest.TestCase):
@@ -413,7 +482,11 @@ class ParserTests(unittest.TestCase):
         box.home = Path("/home/tester")
         notes = 'See "agent notes"\n'
         setting = "developer_instructions = " + json.dumps(notes)
-        files = {doctor.MANIFEST: notes, doctor.CLAUDE_MANAGED / "CLAUDE.md": notes}
+        files = {
+            doctor.MANIFEST: notes,
+            doctor.CLAUDE_MANAGED / "CLAUDE.md": notes,
+            box.home / ".gemini/config/plugins/t3os/rules/AGENTS.md": notes,
+        }
         with mock.patch.object(doctor, "read", side_effect=lambda path: files.get(path, "")):
             for config in ("# " + setting, 'developer_instructions = ""', 'developer_instructions = "old"',
                            "[features]\n" + setting, 'developer_instructions = "unfinished'):

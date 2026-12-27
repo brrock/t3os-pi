@@ -28,7 +28,7 @@ You (or your agent) can install t3os-pi in **two completely separate ways** — 
 | **Pi 2 (64-bit)** | Pi 2 Model B v1.2 (BCM2837) | 1 GB | Headless CLI by default | A2 microSD |
 
 **Not supported:** 32-bit-only legacy boards (Raspberry Pi 1, Pi Zero / Zero W, Pi 2B v1.1).
-Modern agent runtimes (Claude Code, Codex, Bun, T3 Code) require 64-bit `arm64`.
+Modern agent runtimes (Claude Code, Codex, Antigravity, Bun, T3 Code) require 64-bit `arm64`.
 
 ## Method 1: Prepare & flash an SD card / SSD on a host computer
 
@@ -96,7 +96,7 @@ Insert the flashed card or SSD into the Raspberry Pi and power it on. On first b
 2. `pi-late.sh` installs t3os, moves secrets from the FAT32 boot partition into `0600` files
    on the Linux root filesystem (scrubbing the FAT32 copy), and starts `t3os-firstboot`.
 3. `t3os-firstboot` configures compressed **zram** + an adaptive swapfile, installs packages,
-   arm64 dev tools, agents (Claude Code, Codex, OpenCode, T3 Code), and (on >= 2 GB RAM) the
+   arm64 dev tools, agents (Claude Code, Codex, Antigravity, OpenCode, T3 Code), and (on >= 2 GB RAM) the
    agent screen + native arm64 Google Chrome, then reboots once into ready state.
 
 Follow progress from your host computer:

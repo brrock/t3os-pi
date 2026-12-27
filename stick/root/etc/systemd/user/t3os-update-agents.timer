@@ -1,5 +1,5 @@
 [Unit]
-Description=Check for Codex and Claude Code updates each hour
+Description=Check for Codex, Claude Code and Antigravity updates each hour
 
 [Timer]
 OnCalendar=hourly
