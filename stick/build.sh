@@ -610,6 +610,8 @@ PY
     echo "The Pi does not send the \"install completed\" ping."
   fi
   echo "built $out: t3os $release (build $build_id)"
+  echo "Next: flash this image to your Raspberry Pi's SD card / USB SSD / NVMe from this computer:"
+  echo "  stick/flash.sh <disk>    (e.g. disk4 on macOS, sdb or mmcblk0 on Linux)"
   exit 0
 fi
 
