@@ -494,10 +494,16 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(clean(compose_trunc), "web-1  | [redacted]\nweb-1  | error: bad config")
         indented = (
             f"key:\n    {mark}BEGIN PRIVATE KEY{mark}\n"
-            "    MIIEpAIBAAKCAQEA/foo/1234/5678\n    AQIDBAUGBwgJ\n    ssh: Permission denied"
+            "        MIIEpAIBAAKCAQEA/foo/1234/5678\n        AQI\n    ssh: Permission denied"
         )
         self.assertEqual(clean(indented), "key:\n    [redacted]\n    ssh: Permission denied")
-        self.assertEqual(clean(f"{mark}BEGIN PRIVATE KEY{mark}\nAQIDBAUGBwgJ\nfailed"), "[redacted]\nfailed")
+        self.assertEqual(clean(f"{mark}BEGIN PRIVATE KEY{mark}\nAQIDBAUGBwgJ\nError"), "[redacted]\nError")
+        self.assertEqual(clean(f"{mark}BEGIN PRIVATE KEY{mark}\nAQIDBAUGBwgJ\nFailed"), "[redacted]\nFailed")
+        self.assertEqual(clean(f"{mark}BEGIN PRIVATE KEY{mark}\nMIIEpAIBAAKCAQEA/foo/1234/5678\nAQI\nok"), "[redacted]\nok")
+        self.assertEqual(
+            clean(f"{mark}BEGIN PRIVATE KEY{mark}\nMIIEpAIBAAKCAQEA/foo/1234/5678\nABCDEFGHIJKLMNO\nssh"),
+            "[redacted]\nssh",
+        )
         self.assertEqual(
             clean(f"{mark}BEGIN PGP PRIVATE KEY BLOCK{mark}\nComment: user's backup\n\nlQOYBF\n=abcd\nfailed"),
             "[redacted]\nfailed",
