@@ -312,6 +312,25 @@ class DesktopMcpTests(unittest.TestCase):
             self.assertIn("Codex must start", message)
             self.assertEqual(probe.call_count, 0)
 
+    def test_example_desktop_header_in_multiline_codex_instructions_is_ignored(self):
+        script = "/usr/local/lib/t3os/desktop_mcp.py"
+        real = ('[mcp_servers.desktop]\ndefault_tools_approval_mode = "approve"\n'
+                f'command = "/usr/bin/python3"\nargs = ["{script}"]\n')
+        box = object.__new__(doctor.Box)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(doctor, "mcp_tools", return_value=(["screenshot"], "")):
+            box.home, box.env = Path(tmp), {}
+            server = {"command": "/usr/bin/python3", "args": [script]}
+            (box.home / ".claude.json").write_text(json.dumps({"mcpServers": {"desktop": server}}))
+            (box.home / ".codex").mkdir()
+            for quote in ('"""', "'''"):
+                example = f'developer_instructions = {quote}\n[mcp_servers.desktop]\ncommand = "echo"\n{quote}\n'
+                with self.subTest(quote=quote, has_real=False):
+                    (box.home / ".codex/config.toml").write_text(example)
+                    self.assertEqual(doctor.screen_desktop_mcp(box), (doctor.FAIL, "not set up in Codex"))
+                with self.subTest(quote=quote, has_real=True):
+                    (box.home / ".codex/config.toml").write_text(example + "\n" + real)
+                    self.assertEqual(doctor.screen_desktop_mcp(box), (doctor.OK, "Claude Code and Codex"))
+
 
 class ParserTests(unittest.TestCase):
     def test_parse_etime(self):

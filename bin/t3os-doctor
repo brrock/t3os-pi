@@ -149,9 +149,8 @@ def pmset_values(text: str) -> Dict[str, int]:
     return {m.group(1): int(m.group(2)) for m in re.finditer(r"^\s*(\w+)\s+(\d+)", text, re.M)}
 
 
-def toml_top(text: str, key: str) -> Optional[str]:
-    """A top-level string key from a TOML file, without a TOML parser (Python 3.9)."""
-    # A multiline string can contain example settings and table headers.
+def toml_no_multiline(text: str) -> str:
+    """Collapse multiline TOML strings so example headers and settings inside them are ignored."""
     # Consume comments and ordinary strings too, since they can contain triple quotes.
     # Match plain text in runs so long instructions don't need a regex stack entry per character.
     tokens = (r"#[^\n]*"
@@ -159,8 +158,12 @@ def toml_top(text: str, key: str) -> Optional[str]:
               r'|"""[^"\\]*(?:(?:\\.|"(?!""))[^"\\]*)*"{3,5}'
               r"|'[^'\n]*'"
               r'|"[^"\\\n]*(?:\\.[^"\\\n]*)*"')
-    text = re.sub(tokens, lambda m: '""' if "\n" in m[0] else m[0], text, flags=re.S)
-    top = re.split(r"^\s*\[", text, maxsplit=1, flags=re.M)[0]
+    return re.sub(tokens, lambda m: '""' if "\n" in m[0] else m[0], text, flags=re.S)
+
+
+def toml_top(text: str, key: str) -> Optional[str]:
+    """A top-level string key from a TOML file, without a TOML parser (Python 3.9)."""
+    top = re.split(r"^\s*\[", toml_no_multiline(text), maxsplit=1, flags=re.M)[0]
     match = re.search(rf"""^\s*{re.escape(key)}\s*=\s*(["'])(.*?)\1""", top, re.M)
     return match.group(2) if match else None
 
@@ -848,7 +851,8 @@ def screen_desktop_mcp(box: Box) -> Result:
     except ValueError:
         claude = None
     settings = read(box.home / ".codex/config.toml")
-    codex = re.search(r"^[ \t]*\[mcp_servers\.desktop\][ \t]*(?:#[^\n]*)?\n(.*?)(?=^[ \t]*\[|\Z)", settings, re.M | re.S)
+    codex = re.search(r"^[ \t]*\[mcp_servers\.desktop\][ \t]*(?:#[^\n]*)?\n(.*?)(?=^[ \t]*\[|\Z)",
+                      toml_no_multiline(settings), re.M | re.S)
     problems = [] if claude else ["not set up in Claude Code"]
     if not codex:
         problems.append("not set up in Codex")
@@ -865,10 +869,14 @@ def screen_desktop_mcp(box: Box) -> Result:
     if codex and sys.version_info >= (3, 11):  # tomllib. A t3os PC has it
         import tomllib
         try:
-            server = tomllib.loads(settings)["mcp_servers"]["desktop"]
+            parsed_codex = tomllib.loads(settings)
         except tomllib.TOMLDecodeError:  # its text can name private folders
             return FAIL, "; ".join([*problems, "Codex cannot read ~/.codex/config.toml"])
-        if server.get("enabled") is False:
+        servers = parsed_codex.get("mcp_servers")
+        server = servers.get("desktop") if isinstance(servers, dict) else None
+        if not isinstance(server, dict):
+            problems.append(f"Codex must start the desktop server with /usr/bin/python3 {DESKTOP_MCP}")
+        elif server.get("enabled") is False:
             problems.append("disabled in Codex")
         else:
             codex_command = desktop_mcp_command(server)
