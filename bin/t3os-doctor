@@ -1327,11 +1327,19 @@ def masker(box: str, names, user: str, private=()) -> Callable[[str], str]:
     def word(text: str) -> str:
         return rf"(?<![\w-]){re.escape(text)}(?![\w-])"
 
-    # Mask PEM/PGP private key blocks first so short private words cannot break truncated Base64 lines.
-    rules = [(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----"
-              r"(?:[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----"
-              r"|(?:(?:\r?\n|\\n)(?:(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset):(?:(?!\\n)[^\r\n\"'])*"
-              r"|[A-Za-z0-9+/]{16,}={0,2}|[A-Za-z0-9+/]+={1,2}|[ \t]*)(?=\r?\n|\\n|[\"']|$))*)", "[redacted]")]
+    # Mask PEM/PGP private key blocks first (line-bounded, O(N), both escaped and raw newlines)
+    # so short private words cannot split truncated Base64 lines and unclosed headers never cross logs.
+    pem_hdr = r"(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset):"
+    pem_b64 = r"(?:[A-Za-z0-9+/]{16,}={0,2}|[A-Za-z0-9+/]+={1,2}|=[A-Za-z0-9+/]{4})"
+    esc_sep = r"(?:\\r\\n|\\n)"
+    esc_line = rf"(?:{esc_sep}(?:{pem_hdr}(?:\\[\"\\/bfnrt]|(?!{esc_sep})[^\"\r\n])*|{pem_b64}|[ \t]*)(?={esc_sep}|(?<!\\)\"|$))"
+    esc_end = rf"(?:(?:{esc_sep}[A-Za-z0-9+/]{{1,76}}={{0,2}})?{esc_sep}-----END \1-----)"
+    raw_line = rf"(?:\r?\n(?:{pem_hdr}[^\r\n]*|{pem_b64}|[ \t]*)(?=\r?\n|$))"
+    raw_end = r"(?:(?:\r?\n[A-Za-z0-9+/]{1,76}={0,2})?\r?\n-----END \1-----)"
+    rules = [
+        (rf"-----BEGIN ([A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----(?={esc_sep}){esc_line}*{esc_end}?", "[redacted]"),
+        (rf"-----BEGIN ([A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----{raw_line}*{raw_end}?", "[redacted]"),
+    ]
     # The longest first everywhere, or a short text that is part of a longer one leaves the rest of it.
     rules += [(word(text), "[redacted]") for text in sorted(private, key=len, reverse=True) if len(text) > 2 and text != user]
     rules += [  # T3 Code's rules for secrets (apps/server/src/feedback/scrubFeedback.ts)

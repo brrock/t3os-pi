@@ -445,9 +445,30 @@ class ParserTests(unittest.TestCase):
                          'b3BlbnNzaC/1234/5678\\nabcdefgh12345678"}')
         self.assertEqual(clean(escaped_trunc), '{"err": "[redacted]"}')
 
-        pgp = (f"{mark}BEGIN PGP PRIVATE KEY BLOCK{mark}\nVersion: GnuPG v2\n\n"
+        escaped_crlf = json.dumps({"err": f"{mark}BEGIN PRIVATE KEY{mark}\r\nMIIEpAIBAAKCAQEA/foo/1234/5678"})
+        self.assertEqual(clean(escaped_crlf), '{"err": "[redacted]"}')
+
+        escaped_quote = json.dumps({
+            "err": f"{mark}BEGIN PGP PRIVATE KEY BLOCK{mark}\r\n"
+                   'Comment: user\'s "backup"\r\n\r\nMIIEpAIBAAKCAQEA/foo/1234/5678'
+        })
+        self.assertEqual(clean(escaped_quote), '{"err": "[redacted]"}')
+
+        # A truncated block must not swallow diagnostics before a later complete block.
+        mixed = (f"{mark}BEGIN PRIVATE KEY{mark}\nMIIEpAIBAAKCAQEA/foo/1234/5678\n"
+                 "ssh: Permission denied\n"
+                 f"{mark}BEGIN OPENSSH PRIVATE KEY{mark}\nb3BlbnNzaC/1234/5678\n"
+                 f"{mark}END OPENSSH PRIVATE KEY{mark}")
+        self.assertEqual(clean(mixed), "[redacted]\nssh: Permission denied\n[redacted]")
+
+        pgp = (f"{mark}BEGIN PGP PRIVATE KEY BLOCK{mark}\nVersion: GnuPG v2\n"
+               "Comment: user's backup\n\n"
                f"lQOYBF/1234/5678\n=abcd\n{mark}END PGP PRIVATE KEY BLOCK{mark}")
         self.assertEqual(clean(pgp), "[redacted]")
+
+        pgp_trunc = (f"{mark}BEGIN PGP PRIVATE KEY BLOCK{mark}\nComment: user's backup\n\n"
+                     "MIIEpAIBAAKCAQEA/foo/1234/5678\nssh: failed")
+        self.assertEqual(clean(pgp_trunc), "[redacted]\nssh: failed")
 
         public = (f"{mark}BEGIN PUBLIC KEY{mark}\nMIIBIjAN/1234\n{mark}END PUBLIC KEY{mark}\n"
                   f"{mark}BEGIN CERTIFICATE{mark}\nMIID/5678\n{mark}END CERTIFICATE{mark}")
