@@ -651,6 +651,20 @@ class GitTmpPacksTests(unittest.TestCase):
         self.assertEqual(status, doctor.FAIL)
         self.assertIn("1 leftover git tmp_pack files", detail)
 
+    def test_unreadable_pack_entry_raises_permission_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            repo = home / "code/repo"
+            self._add_pack(repo, "tmp_pack_locked", 100)
+            pack_dir = repo / ".git/objects/pack"
+            pack_dir.chmod(0o400)
+            try:
+                if os.geteuid() != 0:
+                    with self.assertRaises(PermissionError):
+                        doctor.limits_git_tmp_packs(self._box(home))
+            finally:
+                pack_dir.chmod(0o700)
+
     def test_a_shortcut_to_a_repo_does_not_count_the_same_pack_twice(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
