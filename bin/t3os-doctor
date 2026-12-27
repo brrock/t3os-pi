@@ -1325,32 +1325,43 @@ def check_host(target: str, source: str) -> dict:
 _PEM_BEGIN = re.compile(r"-----BEGIN ([A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----")
 _PEM_HEADER = re.compile(r"(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset):")
 _PEM_BODY = re.compile(r"(?:[A-Za-z0-9+/]{16,}={0,2}|[A-Za-z0-9+/]+={1,2}|=[A-Za-z0-9+/]{4})")
-_PEM_TOKEN = re.compile(r"[A-Za-z0-9+/]{4,15}")
+_PEM_TOKEN = re.compile(r"[A-Za-z0-9+/]{1,15}")
+_PLAIN_WORD = re.compile(r"[A-Z]?[a-z]+")
 
 
-def _is_pem_fragment(token: str) -> bool:
-    """Short unpadded Base64 fragment (4-15 chars) without matching plain single-case words."""
+def _is_pem_fragment(token: str, seen_body: bool) -> bool:
+    """Short unpadded Base64 continuation without swallowing ordinary diagnostic words."""
+    if not token or _PLAIN_WORD.fullmatch(token):
+        return False
     classes = (
         any("A" <= c <= "Z" for c in token)
         + any("a" <= c <= "z" for c in token)
         + any("0" <= c <= "9" for c in token)
         + any(c in "+/" for c in token)
     )
-    return classes >= 2
+    if len(token) >= 4 and classes >= 2:
+        return True
+    if seen_body:
+        if len(token) >= 8 and token.isupper():
+            return True
+        if len(token) <= 3 and (classes >= 2 or (token.isupper() and token not in ("OK", "NO"))):
+            return True
+    return False
 
 
 def _strip_key_prefix(line: str, prefix: str, tag: str) -> Tuple[str, int]:
-    """Strip matching indentation or a log prefix (journalctl / docker compose) from a line."""
+    """Strip matching indentation or a log prefix (journalctl / docker compose) plus extra indent."""
+    off = 0
     if prefix:
         if line.startswith(prefix):
-            return line[len(prefix):], len(prefix)
-        if tag:
+            off = len(prefix)
+        elif tag:
             idx = line.find(tag)
             if idx != -1 and idx <= len(prefix) + 8:
                 off = idx + len(tag)
-                return line[off:], off
-    stripped = line.lstrip(" \t")
-    return stripped, len(line) - len(stripped)
+    rest = line[off:]
+    stripped = rest.lstrip(" \t")
+    return stripped, off + len(rest) - len(stripped)
 
 
 def mask_private_keys(text: str) -> str:
@@ -1379,11 +1390,14 @@ def mask_private_keys(text: str) -> str:
         escaped = text.startswith(("\\r\\n", "\\n"), i)
         quote = "'" if begin.start() > 0 and text[begin.start() - 1] == "'" else '"'
 
+        # Bound prefix lookup to `pos` so repeated escaped blocks never rescan earlier text.
         if escaped:
-            ls = max(text.rfind("\\n", 0, begin.start()), text.rfind("\n", 0, begin.start()))
-            ls = ls + (2 if ls != -1 and text.startswith("\\n", ls) else 1 if ls != -1 else 0)
+            esc_nl = text.rfind("\\n", pos, begin.start())
+            raw_nl = text.rfind("\n", pos, begin.start())
+            ls = (esc_nl + 2) if esc_nl > raw_nl else ((raw_nl + 1) if raw_nl != -1 else pos)
         else:
-            ls = text.rfind("\n", 0, begin.start()) + 1
+            raw_nl = text.rfind("\n", pos, begin.start())
+            ls = (raw_nl + 1) if raw_nl != -1 else pos
         raw_prefix = text[ls:begin.start()]
         if raw_prefix and raw_prefix[-1] in ('"', "'"):
             raw_prefix = ""
@@ -1425,7 +1439,7 @@ def mask_private_keys(text: str) -> str:
                 return n
             return nl - 1 if nl > idx and text[nl - 1] == "\r" else nl
 
-        last_good = i
+        last_good, seen_body = i, False
         while True:
             nxt = read_sep(i)
             if nxt == -1:
@@ -1439,14 +1453,14 @@ def mask_private_keys(text: str) -> str:
             body = _PEM_BODY.match(line)
             if body and (body.end() == len(line) or line[body.end()] in ('"', "'")):
                 i = nxt + off + body.end()
-                last_good = i
+                last_good, seen_body = i, True
                 if body.end() < len(line):
                     break
                 continue
             frag = _PEM_TOKEN.match(line)
-            if frag and _is_pem_fragment(frag.group()) and (frag.end() == len(line) or line[frag.end()] in ('"', "'")):
+            if frag and _is_pem_fragment(frag.group(), seen_body) and (frag.end() == len(line) or line[frag.end()] in ('"', "'")):
                 i = nxt + off + frag.end()
-                last_good = i
+                last_good, seen_body = i, True
                 if frag.end() < len(line):
                     break
                 continue
