@@ -1327,8 +1327,13 @@ def masker(box: str, names, user: str, private=()) -> Callable[[str], str]:
     def word(text: str) -> str:
         return rf"(?<![\w-]){re.escape(text)}(?![\w-])"
 
+    # Mask PEM/PGP private key blocks first so short private words cannot break truncated Base64 lines.
+    rules = [(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----"
+              r"(?:[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----"
+              r"|(?:(?:\r?\n|\\n)(?:(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset):(?:(?!\\n)[^\r\n\"'])*"
+              r"|[A-Za-z0-9+/]{16,}={0,2}|[A-Za-z0-9+/]+={1,2}|[ \t]*)(?=\r?\n|\\n|[\"']|$))*)", "[redacted]")]
     # The longest first everywhere, or a short text that is part of a longer one leaves the rest of it.
-    rules = [(word(text), "[redacted]") for text in sorted(private, key=len, reverse=True) if len(text) > 2 and text != user]
+    rules += [(word(text), "[redacted]") for text in sorted(private, key=len, reverse=True) if len(text) > 2 and text != user]
     rules += [  # T3 Code's rules for secrets (apps/server/src/feedback/scrubFeedback.ts)
         (r"\b[a-zA-Z][\w+.-]*://[^\s/@]+@\S+", "[redacted]"),
         (r"\b(?:sk-|sk_live_|pk_live_|rk_live_|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|xapp-|npm_|hf_|AIza|AKIA|ASIA"

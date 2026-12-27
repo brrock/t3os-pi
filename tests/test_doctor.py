@@ -418,6 +418,41 @@ class ParserTests(unittest.TestCase):
                                  capture_output=True, text=True, check=True).stdout
             self.assertEqual(out.splitlines(), ["box box box: on box. Next, attic-pc-2 and [redacted]"] * 2, seed)
 
+    def test_mask_hides_pem_private_keys_including_truncated_blocks(self):
+        clean = doctor.masker("box", {"attic"}, "octocat", ["foo"])
+        mark = "-" * 5
+        openssh = (f"bad key:\n{mark}BEGIN OPENSSH PRIVATE KEY{mark}\n"
+                   "b3BlbnNzaC/1234/5678/9012/3456\nabc/def==\n"
+                   f"{mark}END OPENSSH PRIVATE KEY{mark}\nPermission denied.")
+        self.assertEqual(clean(openssh), "bad key:\n[redacted]\nPermission denied.")
+
+        encrypted = (f"{mark}BEGIN RSA PRIVATE KEY{mark}\n"
+                     "Proc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0123456789ABCDEF\n\n"
+                     "MIIE/abc/def123456\n"
+                     f"{mark}END RSA PRIVATE KEY{mark}")
+        self.assertEqual(clean(encrypted), "[redacted]")
+
+        truncated = (f"err:\n{mark}BEGIN PRIVATE KEY{mark}\n"
+                     "MIIEpAIBAAKCAQEA/foo/1234/5678\nabcd1234efgh5678==\n"
+                     "ssh: Permission denied (publickey).")
+        self.assertEqual(clean(truncated), "err:\n[redacted]\nssh: Permission denied (publickey).")
+
+        escaped = (f'{{"err": "{mark}BEGIN EC PRIVATE KEY{mark}\\n'
+                   f'MHcCAQEEI/1234/5678\\n{mark}END EC PRIVATE KEY{mark}"}}')
+        self.assertEqual(clean(escaped), '{"err": "[redacted]"}')
+
+        escaped_trunc = (f'{{"err": "{mark}BEGIN OPENSSH PRIVATE KEY{mark}\\n'
+                         'b3BlbnNzaC/1234/5678\\nabcdefgh12345678"}')
+        self.assertEqual(clean(escaped_trunc), '{"err": "[redacted]"}')
+
+        pgp = (f"{mark}BEGIN PGP PRIVATE KEY BLOCK{mark}\nVersion: GnuPG v2\n\n"
+               f"lQOYBF/1234/5678\n=abcd\n{mark}END PGP PRIVATE KEY BLOCK{mark}")
+        self.assertEqual(clean(pgp), "[redacted]")
+
+        public = (f"{mark}BEGIN PUBLIC KEY{mark}\nMIIBIjAN/1234\n{mark}END PUBLIC KEY{mark}\n"
+                  f"{mark}BEGIN CERTIFICATE{mark}\nMIID/5678\n{mark}END CERTIFICATE{mark}")
+        self.assertEqual(clean(public), public)
+
     def test_t3_home_follows_the_service(self):
         home = Path("/home/octocat")
         self.assertEqual(doctor.t3_home(["PATH=/bin", "T3CODE_HOME=/srv/t3"], home), Path("/srv/t3"))
