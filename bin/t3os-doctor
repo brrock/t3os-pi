@@ -1322,154 +1322,16 @@ def check_host(target: str, source: str) -> dict:
     return {"name": target, "error": error, "checks": {}}
 
 
-_PEM_BEGIN = re.compile(r"-----BEGIN ([A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----")
-_PEM_HEADER = re.compile(r"(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset):")
-_PEM_BODY = re.compile(r"(?:[A-Za-z0-9+/]{16,}={0,2}|[A-Za-z0-9+/]+={1,2}|=[A-Za-z0-9+/]{4})")
-_PEM_TOKEN = re.compile(r"[A-Za-z0-9+/]{1,15}")
-_PLAIN_WORD = re.compile(r"[A-Z]?[a-z]+")
-
-
-def _is_pem_fragment(token: str, seen_body: bool) -> bool:
-    """Short unpadded Base64 continuation without swallowing ordinary diagnostic words."""
-    if not token or _PLAIN_WORD.fullmatch(token):
-        return False
-    classes = (
-        any("A" <= c <= "Z" for c in token)
-        + any("a" <= c <= "z" for c in token)
-        + any("0" <= c <= "9" for c in token)
-        + any(c in "+/" for c in token)
-    )
-    if len(token) >= 4 and classes >= 2:
-        return True
-    if seen_body:
-        if len(token) >= 8 and token.isupper():
-            return True
-        if len(token) <= 3 and (classes >= 2 or (token.isupper() and token not in ("OK", "NO"))):
-            return True
-    return False
-
-
-def _strip_key_prefix(line: str, prefix: str, tag: str) -> Tuple[str, int]:
-    """Strip matching indentation or a log prefix (journalctl / docker compose) plus extra indent."""
-    off = 0
-    if prefix:
-        if line.startswith(prefix):
-            off = len(prefix)
-        elif tag:
-            idx = line.find(tag)
-            if idx != -1 and idx <= len(prefix) + 8:
-                off = idx + len(tag)
-    rest = line[off:]
-    stripped = rest.lstrip(" \t")
-    return stripped, off + len(rest) - len(stripped)
+_PRIVATE_KEY = re.compile(
+    r"-----BEGIN ([A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----.*?(?:-----END \1-----|(?=-----BEGIN )|\Z)", re.DOTALL)
+_KEY_WITHOUT_BEGIN = re.compile(r"\A.*-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----", re.DOTALL)
 
 
 def mask_private_keys(text: str) -> str:
-    """Scrubs complete (any log prefix/format) and truncated PEM/PGP private key blocks in O(N) time."""
+    """Hides private keys. With one end cut off, a key and a log look alike, so all text on that side goes."""
     if "PRIVATE KEY" not in text:
         return text
-    out, pos, n = [], 0, len(text)
-    while True:
-        begin = _PEM_BEGIN.search(text, pos)
-        if not begin:
-            out.append(text[pos:])
-            return "".join(out)
-        out.append(text[pos:begin.start()])
-        end_marker = f"-----END {begin.group(1)}-----"
-        i = begin.end()
-
-        # Complete blocks go first, whatever log prefix or indentation sits before each line.
-        # Bound the search to the next BEGIN marker so repeated unclosed headers stay O(N).
-        next_begin = text.find("-----BEGIN ", i)
-        next_end = text.find(end_marker, i, n if next_begin == -1 else next_begin)
-        if next_end != -1:
-            out.append("[redacted]")
-            pos = next_end + len(end_marker)
-            continue
-
-        escaped = text.startswith(("\\r\\n", "\\n"), i)
-        quote = "'" if begin.start() > 0 and text[begin.start() - 1] == "'" else '"'
-
-        # Bound prefix lookup to `pos` so repeated escaped blocks never rescan earlier text.
-        if escaped:
-            esc_nl = text.rfind("\\n", pos, begin.start())
-            raw_nl = text.rfind("\n", pos, begin.start())
-            ls = (esc_nl + 2) if esc_nl > raw_nl else ((raw_nl + 1) if raw_nl != -1 else pos)
-        else:
-            raw_nl = text.rfind("\n", pos, begin.start())
-            ls = (raw_nl + 1) if raw_nl != -1 else pos
-        raw_prefix = text[ls:begin.start()]
-        if raw_prefix and raw_prefix[-1] in ('"', "'"):
-            raw_prefix = ""
-        tag = ""
-        if raw_prefix.strip(" \t"):
-            trimmed = raw_prefix.rstrip(" \t")
-            if trimmed.endswith((":", "|")):
-                tag = trimmed.rsplit(None, 1)[-1] + raw_prefix[len(trimmed):]
-
-        def read_sep(idx: int) -> int:
-            if escaped:
-                if text.startswith("\\r\\n", idx):
-                    return idx + 4
-                if text.startswith("\\n", idx):
-                    return idx + 2
-                return -1
-            if text.startswith("\r\n", idx):
-                return idx + 2
-            if text.startswith("\n", idx):
-                return idx + 1
-            return -1
-
-        def line_end(idx: int) -> int:
-            if escaped:
-                j = idx
-                while j < n:
-                    ch = text[j]
-                    if ch in "\r\n" or ch == quote:
-                        break
-                    if ch == "\\":
-                        if text.startswith(("\\r\\n", "\\n"), j):
-                            break
-                        j += 2 if j + 1 < n else 1
-                        continue
-                    j += 1
-                return j
-            nl = text.find("\n", idx)
-            if nl == -1:
-                return n
-            return nl - 1 if nl > idx and text[nl - 1] == "\r" else nl
-
-        last_good, seen_body = i, False
-        while True:
-            nxt = read_sep(i)
-            if nxt == -1:
-                break
-            stop = line_end(nxt)
-            line, off = _strip_key_prefix(text[nxt:stop], raw_prefix, tag)
-            if _PEM_HEADER.match(line):
-                i = stop
-                last_good = stop
-                continue
-            body = _PEM_BODY.match(line)
-            if body and (body.end() == len(line) or line[body.end()] in ('"', "'")):
-                i = nxt + off + body.end()
-                last_good, seen_body = i, True
-                if body.end() < len(line):
-                    break
-                continue
-            frag = _PEM_TOKEN.match(line)
-            if frag and _is_pem_fragment(frag.group(), seen_body) and (frag.end() == len(line) or line[frag.end()] in ('"', "'")):
-                i = nxt + off + frag.end()
-                last_good, seen_body = i, True
-                if frag.end() < len(line):
-                    break
-                continue
-            if not line.strip(" \t"):
-                i = stop
-                continue
-            break
-        out.append("[redacted]")
-        pos = last_good
+    return _KEY_WITHOUT_BEGIN.sub("[redacted]", _PRIVATE_KEY.sub("[redacted]", text))
 
 
 def masker(box: str, names, user: str, private=()) -> Callable[[str], str]:
