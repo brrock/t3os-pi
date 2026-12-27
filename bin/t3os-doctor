@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import email.utils
+import ipaddress
 import json
 import os
 import platform
@@ -721,12 +722,34 @@ def screen_agent_browser(box: Box) -> Result:
         return WARN, "no persistent agent browser (CDP on :9222), so no signed-in sessions"
 
 
+def loopback_host(host: str) -> bool:
+    """Whether an `ss` local address listens on loopback only."""
+    try:
+        addr = ipaddress.ip_address(host.split("%", 1)[0].strip("[]"))
+    except ValueError:
+        return False
+    return addr.is_loopback or bool(getattr(addr, "ipv4_mapped", None) and addr.ipv4_mapped.is_loopback)
+
+
 @check("screen", "vnc")
 def screen_vnc(box: Box) -> Result:
     if not box.linux:
         on = run(["launchctl", "print", "system/com.apple.screensharing"])[0] == 0
         return (OK, "Screen Sharing on") if on else (WARN, "Screen Sharing off: you cannot take over")
-    ports = sorted({int(m.group(1)) for m in re.finditer(r":(59\d\d)\s", run(["ss", "-ltnH"])[1])})
+    ports, exposed = set(), set()
+    for line in run(["ss", "-ltnH"])[1].splitlines():
+        fields = line.split()
+        if len(fields) < 4:
+            continue
+        host, sep, port = fields[3].rpartition(":")
+        if sep and re.fullmatch(r"59\d\d", port):
+            number = int(port)
+            ports.add(number)
+            if not loopback_host(host):
+                exposed.add(number)
+    issues = []
+    if exposed and MANIFEST.exists():
+        issues.append("VNC listens outside loopback on " + ", ".join(map(str, sorted(exposed))))
     if 5999 in ports and MANIFEST.exists():
         # Xvnc can listen on :99 before desktop.sh has set the password.
         try:
@@ -735,9 +758,11 @@ def screen_vnc(box: Box) -> Result:
         except OSError:
             ready = False
         if not ready:
-            return WARN, "VNC password file missing or empty: run stick/desktop.sh <name> on the setup computer"
+            issues.append("VNC password file missing or empty: run stick/desktop.sh <name> on the setup computer")
+    if issues:
+        return WARN, "; ".join(issues)
     if ports:
-        return OK, "VNC on " + ", ".join(map(str, ports))
+        return OK, "VNC on " + ", ".join(map(str, sorted(ports)))
     return WARN, "no VNC server: you cannot watch or take over"
 
 

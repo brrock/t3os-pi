@@ -72,6 +72,49 @@ class VncTests(unittest.TestCase):
             box.linux = False
             self.assertEqual(doctor.screen_vnc(box), (doctor.OK, "Screen Sharing on"))
 
+    def test_t3os_warns_when_vnc_listens_outside_loopback(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(doctor, "run") as run, \
+                mock.patch.object(doctor, "MANIFEST", Path(tmp, "AGENTS.md")):
+            box = object.__new__(doctor.Box)
+            box.linux, box.home = True, Path(tmp)
+            password = box.home / ".config/t3os/vncpasswd"
+            password.parent.mkdir(parents=True)
+            password.write_bytes(b"12345678")
+
+            # Other Linux hosts may intentionally expose VNC on LAN.
+            run.return_value = (0, "LISTEN 0 5 0.0.0.0:5999 0.0.0.0:*\n", "")
+            self.assertEqual(doctor.screen_vnc(box), (doctor.OK, "VNC on 5999"))
+
+            doctor.MANIFEST.touch()
+            for ss_out, expected in (
+                ("LISTEN 0 5 127.0.0.1:5999 0.0.0.0:*\nLISTEN 0 5 [::1]:5999 [::]:*\n"
+                 "LISTEN 0 5 127.0.0.1%lo:5911 0.0.0.0:*\nLISTEN 0 5 [::1]%lo:5912 [::]:*\n"
+                 "LISTEN 0 5 [::ffff:127.0.0.1]:5913 [::]:*\n"
+                 "LISTEN 0 5 0.0.0.0:22 0.0.0.0:*\nLISTEN 0 5 *:15999 *:*\n",
+                 (doctor.OK, "VNC on 5911, 5912, 5913, 5999")),
+                ("LISTEN 0 5 0.0.0.0:5999 0.0.0.0:*\n",
+                 (doctor.WARN, "VNC listens outside loopback on 5999")),
+                ("LISTEN 0 5 *:5911 *:*\nLISTEN 0 5 [::]:5999 [::]:*\n",
+                 (doctor.WARN, "VNC listens outside loopback on 5911, 5999")),
+                ("LISTEN 0 5 127.0.0.1:5999 0.0.0.0:*\nLISTEN 0 5 [::]:5999 [::]:*\n",
+                 (doctor.WARN, "VNC listens outside loopback on 5999")),
+                ("LISTEN 0 5 192.0.2.10:5911 0.0.0.0:*\nLISTEN 0 5 127.0.0.1:5999 0.0.0.0:*\n",
+                 (doctor.WARN, "VNC listens outside loopback on 5911")),
+                ("LISTEN 0 5 [::ffff:192.0.2.10]:5911 [::]:*\n",
+                 (doctor.WARN, "VNC listens outside loopback on 5911")),
+            ):
+                with self.subTest(ss_out=ss_out):
+                    run.return_value = (0, ss_out, "")
+                    self.assertEqual(doctor.screen_vnc(box), expected)
+
+            # Both issues surface together when 5999 is exposed and has no password.
+            password.unlink()
+            run.return_value = (0, "LISTEN 0 5 0.0.0.0:5999 0.0.0.0:*\n", "")
+            status, detail = doctor.screen_vnc(box)
+            self.assertEqual(status, doctor.WARN)
+            self.assertIn("outside loopback on 5999", detail)
+            self.assertIn("stick/desktop.sh", detail)
+
 
 class OomTests(unittest.TestCase):
     def test_oomd_query_failure_warns_but_an_empty_journal_is_ok(self):
