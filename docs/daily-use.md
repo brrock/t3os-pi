@@ -104,7 +104,7 @@ After a power cut the PC [may stay off](../README.md#the-pc-stays-off-after-a-po
 
 The PC shows it on its screen and at each SSH login: `t3os Alpha Release 0.0.1 (a9ff2c4)`.
 The part in brackets is the Git commit. To look it up, add it to
-`https://github.com/pingdotgg/t3os/commit/`.
+`https://github.com/brrock/t3os-pi/commit/`.
 
 ```sh
 ssh t3os cat /var/lib/t3os/history.jsonl

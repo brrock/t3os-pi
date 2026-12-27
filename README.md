@@ -1,11 +1,11 @@
-<img src="docs/header.svg" alt="t3os" width="100%">
+<img src="docs/header.svg" alt="t3os-pi" width="100%">
 
 > [!WARNING]
-> This is an early alpha release. Use with caution. I'm sorry in advance for all the issues 🙃
+> **t3os-pi** is an early alpha Raspberry Pi & PC fork of t3os. Use with caution. I'm sorry in advance for all the issues 🙃
 
-## t3os is not for you.
+## t3os-pi is not for you.
 
-It's not for me either. t3os was built for your agents.
+It's not for me either. t3os-pi was built for your agents — on Raspberry Pi (Pi 3+, Zero 2 W, Pi 4, Pi 400, CM4, Pi 5, Pi 500, CM5) and spare PCs.
 
 If you only have one computer, you should not use t3os. If you plan to actually open and
 look at the computer that you install this operating system on, you should not use t3os. If
@@ -45,12 +45,12 @@ Everything below this was written by my LLMs, not me.
 
 ## Start
 
-**This erases the spare PC.** Open a coding agent on your own computer: T3 Code, Claude Code or
+**This erases the target SD card or spare PC.** Open a coding agent on your own computer: T3 Code, Claude Code or
 Codex. Paste this:
 
 ```text
-Set up t3os for me. Run this command, then follow ~/t3os/setup/PLAYBOOK.md:
-curl -fsSL -o ~/t3os.tar.gz https://github.com/pingdotgg/t3os/releases/latest/download/t3os.tar.gz && sh -c 'test ! -e ~/t3os && tmp=$(mktemp -d ~/.t3os.XXXXXXXX) && trap "rm -rf \"\$tmp\"" EXIT && tar xzf ~/t3os.tar.gz -C "$tmp" && test -f "$tmp/t3os/setup/PLAYBOOK.md" && mv "$tmp/t3os" ~' && rm ~/t3os.tar.gz
+Set up t3os-pi for me. Run this command, then follow ~/t3os/setup/PLAYBOOK.md:
+curl -fsSL -o ~/t3os.tar.gz https://github.com/brrock/t3os-pi/releases/latest/download/t3os.tar.gz && sh -c 'test ! -e ~/t3os && tmp=$(mktemp -d ~/.t3os.XXXXXXXX) && trap "rm -rf \"\$tmp\"" EXIT && tar xzf ~/t3os.tar.gz -C "$tmp" && test -f "$tmp/t3os/setup/PLAYBOOK.md" && mv "$tmp/t3os" ~' && rm ~/t3os.tar.gz
 If ~/t3os already exists, use that folder.
 ```
 
@@ -141,7 +141,7 @@ before you choose a PC.
 
 ## Help
 
-Open an [issue](https://github.com/pingdotgg/t3os/issues). Say which PC you have and
+Open an [issue](https://github.com/brrock/t3os-pi/issues). Say which Raspberry Pi or PC you have and
 what its screen shows. In `~/t3os` on your own computer, run
 `bin/t3os-doctor --share t3os` and add what it prints. It hides names and addresses.
 Report security problems [in private](SECURITY.md).

@@ -151,7 +151,7 @@ T3 Code, Claude Code, Codex and Chrome have their own rules.
 
   ```sh
   gh release verify-asset "v$(sed -n 's/^version=//p' ~/t3os/VERSION)" \
-    ~/t3os/stick/.cache/t3os-packages.squashfs --repo pingdotgg/t3os
+    ~/t3os/stick/.cache/t3os-packages.squashfs --repo brrock/t3os-pi
   ```
 
   If you do not want it, set `T3OS_LAYER=none` when you make the stick. The PC then

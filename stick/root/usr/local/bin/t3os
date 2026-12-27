@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Callable, List, NamedTuple, Optional, Tuple
 from urllib.parse import urlencode
 
-GITHUB = "https://github.com/pingdotgg/t3os/releases"
+GITHUB = "https://github.com/brrock/t3os-pi/releases"
 INGEST = "https://ingest.t3.codes/v2/events"
 # For tests. Every output that used one of them says so.
 RELEASES = os.environ.get("T3OS_RELEASES_URL", GITHUB).rstrip("/")

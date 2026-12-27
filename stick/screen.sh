@@ -142,7 +142,7 @@ failed)
 
 ${reason:-No error text. The log has the details.}" \
     "Press Ctrl+Alt+Del to restart, and try once more." \
-    "Does it stop here again? Give a photo of this screen to your agent, or open an issue: github.com/pingdotgg/t3os/issues"
+    "Does it stop here again? Give a photo of this screen to your agent, or open an issue: github.com/brrock/t3os-pi/issues"
   ;;
 *)
   echo "usage: screen.sh step N | stop CODE TITLE TEXT [DO]... | failed" >&2

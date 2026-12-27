@@ -161,14 +161,14 @@ class PiOnDeviceInstallerTests(unittest.TestCase):
         self.addCleanup(td.cleanup)
         tmp = Path(td.name).resolve()
         root = tmp / "rootfs"
-        for folder in ("etc/ssh", "etc/sudoers.d", "boot/firmware", "home/pi/.ssh"):
+        for folder in ("etc/ssh", "etc/sudoers.d", "boot/firmware", "home/tester/.ssh"):
             (root / folder).mkdir(parents=True)
         if netplan:
             (root / "etc/netplan").mkdir(parents=True)
         (root / "boot/firmware/config.txt").write_text("[all]\narm_64bit=1\n")
-        (root / "etc/passwd").write_text("root:x:0:0:root:/root:/bin/bash\npi:x:1000:1000:Pi:/home/pi:/bin/bash\n")
+        (root / "etc/passwd").write_text("root:x:0:0:root:/root:/bin/bash\ntester:x:1000:1000:Tester:/home/tester:/bin/bash\n")
         if existing_keys:
-            (root / "home/pi/.ssh/authorized_keys").write_text("ssh-ed25519 AAAA existing@pi\n")
+            (root / "home/tester/.ssh/authorized_keys").write_text("ssh-ed25519 AAAA existing@pi\n")
         dt_model = tmp / "model"
         dt_model.write_bytes(model.encode() + b"\x00")
         meminfo = tmp / "meminfo"
@@ -184,7 +184,7 @@ class PiOnDeviceInstallerTests(unittest.TestCase):
             "T3OS_DT_MODEL": str(dt_model),
             "T3OS_MEMINFO": str(meminfo),
             "T3OS_OS_RELEASE": str(os_rel),
-            "T3OS_USER": "pi",
+            "T3OS_USER": "tester",
             "T3OS_HOSTNAME": "my-pi",
             **(extra_env or {}),
         }

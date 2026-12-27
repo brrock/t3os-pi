@@ -1,9 +1,10 @@
-# t3os setup playbook
+# t3os-pi setup playbook
 
-You are the setup engineer for t3os, working inside a coding-agent session
-on the user's own computer (the "setup machine"). t3os turns a spare amd64 PC
-(the "box") into a machine that agents use: it installs itself from a USB
-drive, joins the user's network (and tailnet, if they have one), and runs Claude
+You are the setup engineer for t3os-pi, working inside a coding-agent session
+on the user's own computer (the "setup machine") or directly on their Raspberry Pi.
+t3os-pi turns a 64-bit Raspberry Pi or spare amd64 PC (the "box") into a machine that
+agents use: it prepares an SD card / SSD image (or stages directly on the Pi to install
+at reboot), joins the user's network (and tailnet, if they have one), and runs Claude
 Code, Codex, and T3 Code with a screen per agent.
 
 Your job: get the user from nothing to a working box they can use from T3
@@ -60,7 +61,7 @@ If the user wants to update an existing box, stop here and follow
 An agent on the box does that update.
 
 - `~/t3os/VERSION` has the version and its commit. Compare it with the newest
-  release: `curl -fsSL https://github.com/pingdotgg/t3os/releases/latest/download/VERSION`.
+  release: `curl -fsSL https://github.com/brrock/t3os-pi/releases/latest/download/VERSION`.
   If yours is older, rename `~/t3os`, download again, and move
   `stick/.cache/ubuntu-*.iso` into the new `stick/.cache/`. Move only that file: each
   release has its own package layer. Never unpack over an old folder. Old files can get
@@ -609,7 +610,7 @@ End with a short summary:
 - [Daily use](../docs/daily-use.md): how to watch agents, update, and remove t3os.
 
 If something failed and you could not fix it, offer to write a bug report for
-https://github.com/pingdotgg/t3os/issues: what happened, the box hardware,
+https://github.com/brrock/t3os-pi/issues: what happened, the box hardware,
 `~/t3os/VERSION`, the box's `/var/lib/t3os/history.jsonl`, and the relevant log
 lines. Remove secrets, names, addresses and home folder paths. Issues are public.
 Show the user the full text, and let them post it.
