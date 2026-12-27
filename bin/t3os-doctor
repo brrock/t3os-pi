@@ -1386,7 +1386,7 @@ def masker(box: str, names, user: str, private=()) -> Callable[[str], str]:
               (r"\b(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\b", "MAC"),
               (r"\b(en|wl|ww)x[0-9a-f]{12}\b", r"\1xMAC"),  # names that systemd makes from the MAC
               # With "::", such as the network 2001:db8:1::/48. Not a name in code, such as serde::de::Error.
-              (r"(?<!\w)(?<!::)[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4})*::(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4})*)?(?!\w|:[\w:])", "IP"),
+              (r"(?<!\w)(?<!::)[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,6}::(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,5})?(?!\w|:[\w:])", "IP"),
               (r"\b[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{0,4}){3,7}\b", "IP")]
     # The name of a project is private too.
     rules.append((rf"(~/(?:{'|'.join(CODE_ROOTS)}|\.t3/worktrees))/[^\s'\",;:)]+", r"\1/[redacted]"))
