@@ -1322,26 +1322,112 @@ def check_host(target: str, source: str) -> dict:
     return {"name": target, "error": error, "checks": {}}
 
 
+_PEM_BEGIN = re.compile(r"-----BEGIN ([A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----")
+_PEM_HEADER = re.compile(r"(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset):")
+_PEM_BODY = re.compile(r"(?:[A-Za-z0-9+/]{16,}={0,2}|[A-Za-z0-9+/]+={1,2}|=[A-Za-z0-9+/]{4})")
+_PEM_SHORT = re.compile(r"[A-Za-z0-9+/]{1,76}={0,2}")
+
+
+def mask_private_keys(text: str) -> str:
+    """Scrubs complete and truncated PEM/PGP private key blocks in linear O(N) time."""
+    if "PRIVATE KEY" not in text:
+        return text
+    out, pos, n = [], 0, len(text)
+    while True:
+        begin = _PEM_BEGIN.search(text, pos)
+        if not begin:
+            out.append(text[pos:])
+            return "".join(out)
+        out.append(text[pos:begin.start()])
+        end_marker = f"-----END {begin.group(1)}-----"
+        i = begin.end()
+        escaped = text.startswith(("\\r\\n", "\\n"), i)
+        quote = "'" if begin.start() > 0 and text[begin.start() - 1] == "'" else '"'
+
+        def read_sep(idx: int) -> int:
+            if escaped:
+                if text.startswith("\\r\\n", idx):
+                    return idx + 4
+                if text.startswith("\\n", idx):
+                    return idx + 2
+                return -1
+            if text.startswith("\r\n", idx):
+                return idx + 2
+            if text.startswith("\n", idx):
+                return idx + 1
+            return -1
+
+        def line_end(idx: int) -> int:
+            if escaped:
+                j = idx
+                while j < n:
+                    ch = text[j]
+                    if ch in "\r\n" or ch == quote:
+                        break
+                    if ch == "\\":
+                        if text.startswith(("\\r\\n", "\\n"), j):
+                            break
+                        j += 2 if j + 1 < n else 1
+                        continue
+                    j += 1
+                return j
+            nl = text.find("\n", idx)
+            if nl == -1:
+                return n
+            return nl - 1 if nl > idx and text[nl - 1] == "\r" else nl
+
+        def end_hit(line: str, start: int) -> int:
+            if line == end_marker:
+                return start + len(end_marker)
+            if line.startswith(end_marker) and line[len(end_marker)] in ('"', "'"):
+                return start + len(end_marker)
+            return -1
+
+        last_good = i
+        while True:
+            nxt = read_sep(i)
+            if nxt == -1:
+                break
+            stop = line_end(nxt)
+            line = text[nxt:stop]
+            hit = end_hit(line, nxt)
+            if hit != -1:
+                last_good = hit
+                break
+            if _PEM_HEADER.match(line):
+                i = stop
+                last_good = stop
+                continue
+            body = _PEM_BODY.match(line)
+            if body and (body.end() == len(line) or line[body.end()] in ('"', "'")):
+                i = nxt + body.end()
+                last_good = i
+                if body.end() < len(line):
+                    break
+                continue
+            if not line.strip(" \t"):
+                i = stop
+                continue
+            if _PEM_SHORT.fullmatch(line):
+                nxt2 = read_sep(stop)
+                if nxt2 != -1:
+                    stop2 = line_end(nxt2)
+                    hit2 = end_hit(text[nxt2:stop2], nxt2)
+                    if hit2 != -1:
+                        last_good = hit2
+                        break
+            break
+        out.append("[redacted]")
+        pos = last_good
+
+
 def masker(box: str, names, user: str, private=()) -> Callable[[str], str]:
     """Replaces what is private in a text for a public report. `t3os feedback` uses it too."""
     def word(text: str) -> str:
         return rf"(?<![\w-]){re.escape(text)}(?![\w-])"
 
-    # Mask PEM/PGP private key blocks first (line-bounded, O(N), both escaped and raw newlines)
-    # so short private words cannot split truncated Base64 lines and unclosed headers never cross logs.
-    pem_hdr = r"(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset):"
-    pem_b64 = r"(?:[A-Za-z0-9+/]{16,}={0,2}|[A-Za-z0-9+/]+={1,2}|=[A-Za-z0-9+/]{4})"
-    esc_sep = r"(?:\\r\\n|\\n)"
-    esc_line = rf"(?:{esc_sep}(?:{pem_hdr}(?:\\[\"\\/bfnrt]|(?!{esc_sep})[^\"\r\n])*|{pem_b64}|[ \t]*)(?={esc_sep}|(?<!\\)\"|$))"
-    esc_end = rf"(?:(?:{esc_sep}[A-Za-z0-9+/]{{1,76}}={{0,2}})?{esc_sep}-----END \1-----)"
-    raw_line = rf"(?:\r?\n(?:{pem_hdr}[^\r\n]*|{pem_b64}|[ \t]*)(?=\r?\n|$))"
-    raw_end = r"(?:(?:\r?\n[A-Za-z0-9+/]{1,76}={0,2})?\r?\n-----END \1-----)"
-    rules = [
-        (rf"-----BEGIN ([A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----(?={esc_sep}){esc_line}*{esc_end}?", "[redacted]"),
-        (rf"-----BEGIN ([A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----{raw_line}*{raw_end}?", "[redacted]"),
-    ]
     # The longest first everywhere, or a short text that is part of a longer one leaves the rest of it.
-    rules += [(word(text), "[redacted]") for text in sorted(private, key=len, reverse=True) if len(text) > 2 and text != user]
+    rules = [(word(text), "[redacted]") for text in sorted(private, key=len, reverse=True) if len(text) > 2 and text != user]
     rules += [  # T3 Code's rules for secrets (apps/server/src/feedback/scrubFeedback.ts)
         (r"\b[a-zA-Z][\w+.-]*://[^\s/@]+@\S+", "[redacted]"),
         (r"\b(?:sk-|sk_live_|pk_live_|rk_live_|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|xapp-|npm_|hf_|AIza|AKIA|ASIA"
@@ -1367,6 +1453,7 @@ def masker(box: str, names, user: str, private=()) -> Callable[[str], str]:
         return "[redacted]" if re.search(r"\d.*\d", text) and re.search(r"[A-Za-z]", text) and len(set(text)) > 11 else text
 
     def clean(text: str) -> str:
+        text = mask_private_keys(text)
         for pattern, replacement in rules:
             text = re.sub(pattern, replacement, text)
         return re.sub(r"[\w+=-]{32,}", random, text)
