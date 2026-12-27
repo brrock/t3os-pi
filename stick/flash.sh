@@ -43,8 +43,10 @@ trap 'fail "stopped before it finished"' INT TERM HUP
 # Disk names move when a drive is plugged in again, so compare what the disk is.
 expected=${2:-}
 confirm() { # <model and size>
-  local words answer
+  local words answer kind="PC installer ISO"
+  [[ $iso != *.img ]] || kind="Raspberry Pi SD/SSD image"
   read -r -a words <<<"$1"
+  echo "Flashing $kind ($(basename "$iso")) to $disk."
   echo "Everything on $disk will be erased: ${words[*]}"
   if [[ -n $expected ]]; then
     [[ ${words[*]} == "$expected" ]] || fail "$disk is '${words[*]}', not '$expected'"

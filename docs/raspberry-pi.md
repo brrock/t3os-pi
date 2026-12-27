@@ -1,8 +1,20 @@
 # Raspberry Pi support
 
-t3os supports every **64-bit Raspberry Pi** using one unified `arm64` setup. You (or your
-agent) can install it either by **preparing an SD card / SSD on a host computer** or by
-**staging directly on the Raspberry Pi so it installs on the next reboot**.
+t3os-pi supports every **64-bit Raspberry Pi** using one unified `arm64` setup.
+
+## Choose your install method
+
+You (or your agent) can install t3os-pi in **two completely separate ways** — pick the one that fits where you are running commands:
+
+| | **Method 1: Flash an SD card / SSD from a host computer** | **Method 2: Install directly on the Raspberry Pi at reboot** |
+|---|---|---|
+| **Where you run commands** | On your **Mac or Linux computer** (with the Pi's SD card, USB SSD, NVMe adapter, or CM4/CM5 eMMC plugged in) | Directly **on the Raspberry Pi itself** (over SSH or local keyboard/screen) |
+| **Does it erase the SD card?** | **Yes** — writes a fresh Ubuntu 26.04.1 arm64 image to the entire card/SSD | **No** — stages onto your existing 64-bit OS (Ubuntu 26.04/24.04 arm64 or Raspberry Pi OS 64-bit) |
+| **When it installs** | Plug the flashed card/SSD into the Pi and power on → installs on first boot | Staged safely without breaking SSH → installs automatically on `sudo reboot` |
+| **Scripts used** | `stick/build-pi.sh` then `stick/flash.sh <disk>` | `sudo stick/pi-install.sh` (add `--reboot` to reboot right away) |
+| **Needs `mtools`?** | Yes (`brew install mtools` / `apt install mtools`) | No |
+
+*(Tip: you can also run Method 1 **from a Raspberry Pi** to build and flash a second SD card or USB SSD for another Pi.)*
 
 ## Supported models
 
@@ -18,20 +30,24 @@ agent) can install it either by **preparing an SD card / SSD on a host computer*
 **Not supported:** 32-bit-only legacy boards (Raspberry Pi 1, Pi Zero / Zero W, Pi 2B v1.1).
 Modern agent runtimes (Claude Code, Codex, Antigravity, Bun, T3 Code) require 64-bit `arm64`.
 
-## Option 1: Prepare an SD card / SSD on a host computer
+## Method 1: Prepare & flash an SD card / SSD on a host computer
 
-Works on macOS and Linux with no root privileges required to build the image.
+> **Run these commands on your host Mac or Linux computer** (not on the Pi, unless you are flashing a separate card/SSD for another Pi).
+> **This erases the target SD card / USB SSD / NVMe / eMMC** and writes a fresh Ubuntu 26.04.1 `arm64+raspi` image.
 
-### 1. Install `mtools`
+No root privileges are needed to build the image (only `stick/flash.sh` asks for `sudo` to write the disk).
+
+### 1. Install `mtools` (on your host computer)
 
 - **macOS:** `brew install mtools`
 - **Ubuntu / Debian:** `sudo apt install curl mtools`
 - **Fedora:** `sudo dnf install mtools`
 - **Arch:** `sudo pacman -S mtools`
 
-### 2. Write settings (`~/.config/t3os/build.env`)
+### 2. Write settings (`~/.config/t3os/build.env` on your host computer)
 
 ```sh
+# Run on your host Mac/Linux computer:
 mkdir -p ~/.config/t3os/secrets && chmod -R go= ~/.config/t3os
 cat > ~/.config/t3os/build.env <<'EOF'
 T3OS_TARGET=pi
@@ -50,9 +66,10 @@ EOF
 - `PI_PCIE_GEN3=1`: enable PCIe Gen 3 on Pi 5 / CM5 NVMe HATs (Gen 2 is enabled by default).
 - `PI_ENABLE_UART=1`: enable hardware serial UART in `config.txt`.
 
-### 3. Build and flash
+### 3. Build and flash the SD card / SSD (on your host computer)
 
 ```sh
+# Run on your host Mac/Linux computer:
 T3OS_CONFIG=~/.config/t3os/build.env stick/build-pi.sh
 ```
 
@@ -62,16 +79,19 @@ t3os payload directly into the FAT32 `system-boot` partition, enables the hardwa
 (`dtparam=watchdog=on`) and Pi 5 PCIe (`dtparam=pciex1`), and writes
 `stick/.cache/t3os-pi-<version>-<commit>.img`.
 
-Flash it onto a microSD card (16 GB+ recommended, 8 GB minimum), USB SSD, NVMe adapter, or
-CM4/CM5 eMMC (mounted over USB via `rpiboot`):
+Plug in your microSD card (16 GB+ recommended, 8 GB minimum), USB SSD, NVMe adapter, or
+CM4/CM5 eMMC (mounted over USB via `rpiboot`), then flash it from your host computer:
 
 ```sh
+# Run on your host Mac/Linux computer (erases the target disk):
 stick/flash.sh disk4       # macOS (USB drive or built-in SD card slot)
 stick/flash.sh sdb         # Linux USB drive / USB SD reader / USB SSD
 stick/flash.sh mmcblk0     # Linux built-in SD card slot
 ```
 
-Insert the card or SSD into the Raspberry Pi and power it on. On first boot:
+### 4. Boot the Raspberry Pi
+
+Insert the flashed card or SSD into the Raspberry Pi and power it on. On first boot:
 1. Cloud-init expands the root filesystem to fill the entire card/SSD and runs `pi-late.sh`.
 2. `pi-late.sh` installs t3os, moves secrets from the FAT32 boot partition into `0600` files
    on the Linux root filesystem (scrubbing the FAT32 copy), and starts `t3os-firstboot`.
@@ -82,23 +102,29 @@ Insert the card or SSD into the Raspberry Pi and power it on. On first boot:
 Follow progress from your host computer:
 
 ```sh
+# Run on your host Mac/Linux computer:
 stick/wait.sh <user> <build-id> pi-1
 ```
 
-## Option 2: Install directly on a running Raspberry Pi (installs at reboot)
+## Method 2: Install directly on the Raspberry Pi itself (installs at reboot)
 
-If your Raspberry Pi is already booted into a **64-bit OS** (Ubuntu 26.04/24.04 arm64 or
-Raspberry Pi OS 64-bit / Debian arm64), you or an agent over SSH can stage t3os directly on
-the Pi without removing the SD card:
+> **Run these commands directly on the Raspberry Pi** (over SSH or local terminal).
+> **No SD card removal and no flashing required.** Your Pi must already be running a **64-bit OS**
+> (Ubuntu 26.04/24.04 arm64 or Raspberry Pi OS 64-bit / Debian arm64).
 
 ```sh
-# Preview hardware detection and plan (makes no changes):
+# Run directly on the Raspberry Pi:
+
+# 1. Preview detected Pi model, RAM, user, SSH keys, and plan (changes nothing):
 stick/pi-install.sh --dry-run
 
-# Stage t3os to install automatically on the next reboot:
+# 2. Stage t3os onto this Pi (active SSH session stays up; installs on next reboot):
 sudo stick/pi-install.sh
 
-# Or stage with a build.env and reboot immediately:
+# 3. Reboot when ready to run the automated first-boot install:
+sudo reboot
+
+# Or combine steps 2 & 3 with custom settings:
 sudo T3OS_CONFIG=~/.config/t3os/build.env stick/pi-install.sh --reboot
 ```
 

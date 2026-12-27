@@ -326,6 +326,25 @@ make_swap
 
 
 class FirstBootTests(unittest.TestCase):
+    def test_git_defaults_tolerate_a_lock_and_keep_existing_values(self):
+        text = (STICK / "root/usr/local/sbin/t3os-firstboot").read_text()
+        helper = text[text.index("git_default() {"):].split("\n}", 1)[0] + "\n}\n"
+        script = helper.replace("--system", "--file gitconfig") + """
+touch gitconfig.lock
+git_default core.fsync all
+rm gitconfig.lock
+git_default core.fsync all
+git_default core.fsync committed
+test "$(git config --file gitconfig --get-all core.fsync)" = all
+git config --file included core.fsyncMethod fsync
+git config --file gitconfig include.path included
+git_default core.fsyncMethod batch
+test "$(git config --file gitconfig --includes --get-all core.fsyncMethod)" = fsync
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["bash", "-ec", script], cwd=tmp, env={"PATH": os.environ["PATH"], "HOME": tmp},
+                           check=True, capture_output=True)
+
     def test_every_pc_gets_a_name(self):
         text = (STICK / "root/usr/local/sbin/t3os-firstboot").read_text()
         name = "name() {" + text.split("\nname() {", 1)[1].split("\n}\n", 1)[0] + "\n}\n"

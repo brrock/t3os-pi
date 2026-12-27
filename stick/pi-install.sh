@@ -217,6 +217,7 @@ printf '{"time":"%s","kind":"install","version":"%s","stage":"%s","commit":"%s",
 release=$(python3 "$here/root/usr/local/lib/t3os/release" "$tmp/history.jsonl")
 
 echo "pi-install: t3os $release (build $build_id)"
+echo "  Mode:        on-device install on this Raspberry Pi (no SD card flashing; installs at next reboot)"
 echo "  Hardware:    $pi_model (${ram_mib} MiB RAM)"
 echo "  OS:          ${os_pretty:-unknown}"
 echo "  User:        $user"

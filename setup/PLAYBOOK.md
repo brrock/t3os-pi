@@ -69,20 +69,31 @@ An agent on the box does that update.
 - If `~/t3os/.git` exists, it is a developer's checkout. Run
   `git -C ~/t3os pull --ff-only`. If that fails, say so in one line and continue.
 
-## 2. Start the download
+## 2. Choose the target & start the download
 
-First check two things, because each one can stop the setup.
+First detect **where you are running** and **which target** the user wants:
 
-- **The right computer.** The USB drive goes into the computer that runs your
-  commands. If that is a server, a container or an SSH session, stop. Ask the
-  user to start again on the computer on their desk.
-- **Platform.** macOS and Linux work. For Windows, read [Windows](#windows).
-  In native Windows, stop after you explain it.
+- **Running directly on a Raspberry Pi** (`/proc/device-tree/model` contains `Raspberry Pi`):
+  - **Do NOT stop because of SSH.** You can install directly onto this Pi at reboot (no SD card removal!) using **Raspberry Pi — Path B** (`stick/pi-install.sh`) below — OR, if the user wants to flash a separate SD card/SSD for another Pi, use **Path A** (`stick/build-pi.sh` + `stick/flash.sh`).
+  - Jump straight to the [Raspberry Pi](#raspberry-pi) section.
+- **Running on a host Mac or Linux computer, setting up a Raspberry Pi:**
+  - Ask or infer from the user's request which Pi method they want:
+    - **Path A (Host SD card / SSD flash):** build an `.img` on this computer (`stick/build-pi.sh fetch` & `stick/build-pi.sh`) and flash the Pi's SD card / USB SSD / NVMe (`stick/flash.sh`).
+    - **Path B (On-Pi reboot install over SSH):** if the Pi is already booted on the network and reachable over SSH, copy `~/t3os` to the Pi and stage it with `sudo stick/pi-install.sh [--reboot]` so it installs on reboot without pulling the SD card.
+  - Follow the [Raspberry Pi](#raspberry-pi) section (and sections 3–6 & 10–13 for settings, secrets, waiting, and finishing over SSH).
+- **Running on a host Mac or Linux computer, setting up a spare x86_64 PC:**
+  - **The right computer.** The USB drive goes into the computer that runs your
+    commands. If that is a server, a container or an SSH session, stop. Ask the
+    user to start again on the computer on their desk.
+  - **Platform.** macOS and Linux work. For Windows, read [Windows](#windows).
+    In native Windows, stop after you explain it.
 
-Then start the downloads in the background:
-`~/t3os/stick/build.sh fetch`. It gets the Ubuntu ISO (2.9 GB) and the package layer of
-this release (1.2 GB). Both resume after a break, and it checks both checksums. With the
-layer, the PC downloads almost no packages at its first start. If only the layer fails,
+For an x86_64 PC, start the downloads in the background:
+`~/t3os/stick/build.sh fetch`. (For a Raspberry Pi SD card / SSD on a host computer, run
+`~/t3os/stick/build-pi.sh fetch` instead — 1.4 GB Ubuntu 26.04 arm64+raspi image, requires
+`mtools`. For an on-Pi reboot install via `stick/pi-install.sh`, no base image download is
+needed.) Both downloads resume after a break, and check checksums. With the
+layer (PC only), the PC downloads almost no packages at its first start. If only the layer fails,
 run fetch once more. If it fails again, go on without it: the first start then takes
 longer. If a tool is missing, it names the tool and stops before the download. Install
 it, or give the user the command when `sudo` asks for a password. On a Mac without
@@ -650,20 +661,20 @@ tell the user that.
 ## Raspberry Pi
 
 Supports all 64-bit Raspberry Pi models: Pi 5, Pi 500, Pi 500+, CM5, Pi 4B, Pi 400,
-CM4/CM4S, Pi 3B, Pi 3B+, Pi 3A+, Zero 2 W, and Pi 2B v1.2. Choose whichever path fits
-the user's setup (see [docs/raspberry-pi.md](../docs/raspberry-pi.md)):
+CM4/CM4S, Pi 3B, Pi 3B+, Pi 3A+, Zero 2 W, and Pi 2B v1.2. Always state clearly in your
+plan **which method** you are using (see [docs/raspberry-pi.md](../docs/raspberry-pi.md)):
 
-- **Path A — Prepare an SD card / USB SSD / NVMe on this setup machine:**
+- **Path A — Flash an SD card / USB SSD / NVMe from a host Mac or Linux computer (erases target card/SSD):**
   1. Ensure `mtools` is installed (`brew install mtools` on macOS, `sudo apt install mtools` on Linux).
-  2. Start the background download with `~/t3os/stick/build-pi.sh fetch` (1.4 GB Ubuntu 26.04 arm64+raspi image).
+  2. Start the background download with `~/t3os/stick/build-pi.sh fetch` (1.4 GB Ubuntu 26.04.1 arm64+raspi image).
   3. Write `~/.config/t3os/build.env` as in section 5, adding `T3OS_TARGET=pi` and `WIFI_COUNTRY=<2-letter code>` if Wi-Fi is used (plus `T3OS_DESKTOP=0` or `1` if overriding `auto`, `PI_PCIE_GEN3=1` if requested).
-  4. Build: `T3OS_CONFIG=~/.config/t3os/build.env ~/t3os/stick/build-pi.sh`.
-  5. Flash with `~/t3os/stick/flash.sh` (supports USB drives, USB SD readers, Mac built-in SDXC slots, Linux `mmcblk*` SD slots, and CM4/CM5 eMMC via `rpiboot`).
-  6. Have the user insert the SD card / SSD into the Pi and power on. Start `wait.sh` as in section 10, then finish sections 11–13 as usual.
+  4. Build the Pi image on the host: `T3OS_CONFIG=~/.config/t3os/build.env ~/t3os/stick/build-pi.sh`.
+  5. Flash the SD card / SSD from the host with `~/t3os/stick/flash.sh` (supports USB drives, USB SD readers, Mac built-in SDXC slots, Linux `mmcblk*` SD slots, and CM4/CM5 eMMC via `rpiboot`).
+  6. Have the user insert the flashed SD card / SSD into the Pi and power on. Start `wait.sh` as in section 10, then finish sections 11–13 as usual.
 
-- **Path B — Stage directly on a running 64-bit Raspberry Pi (installs at reboot):**
-  1. Copy or clone `~/t3os` onto the Raspberry Pi (or run inside an SSH session on the Pi).
-  2. Run `stick/pi-install.sh --dry-run` to inspect the detected Pi model, RAM, OS, user, and SSH keys and include them in the plan.
-  3. After the user says "go", run `sudo stick/pi-install.sh` (with `T3OS_CONFIG=...` if needed, and `--reboot` to reboot immediately or `sudo reboot` when ready).
-  4. Follow first boot after reboot with `stick/wait.sh <user> <build-id> <name>`, then finish sections 11–13 as usual.
+- **Path B — Install directly on a running 64-bit Raspberry Pi at reboot (does NOT flash or erase an SD card):**
+  1. Run directly on the Raspberry Pi (locally or over SSH). If starting from a host computer with SSH access to the Pi, copy `~/t3os` to the Pi first.
+  2. Run `stick/pi-install.sh --dry-run` on the Pi to inspect the detected Pi model, RAM, OS, user, and SSH keys and include them in the plan.
+  3. After the user says "go", run `sudo stick/pi-install.sh` on the Pi (with `T3OS_CONFIG=...` if needed, plus `--reboot` to reboot immediately or `sudo reboot` when ready).
+  4. Active SSH stays up until reboot; after reboot, `t3os-firstboot` installs automatically. Follow progress with `stick/wait.sh <user> <build-id> <name>`, then finish sections 11–13 as usual.
   5. Note: on 512 MB / 1 GB Pis (Pi 3+, Zero 2 W, Pi 4 1GB), `T3OS_DESKTOP=auto` stays headless so CLI agents and zram/swap run reliably; skip `stick/desktop.sh` unless the user opted into `T3OS_DESKTOP=1`.

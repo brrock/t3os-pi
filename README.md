@@ -45,8 +45,19 @@ Everything below this was written by my LLMs, not me.
 
 ## Start
 
-**This erases the target SD card or spare PC.** Open a coding agent on your own computer: T3 Code, Claude Code,
-Codex or Antigravity. Paste this:
+### Choose how to install on Raspberry Pi (or spare PC)
+
+| Method | Where you run it | Erases disk / SD card? | Best for | Commands |
+|---|---|---|---|---|
+| **Pi — Flash SD card / SSD from a host computer** | On your **Mac or Linux computer** (with the Pi's SD card, USB SSD, NVMe adapter, or CM4/CM5 eMMC plugged in) | **Yes** — flashes a fresh Ubuntu 26.04 arm64 image onto the card/SSD | Brand-new Pi, blank card/SSD, or clean reinstall | `stick/build-pi.sh` → `stick/flash.sh <disk>` → plug into Pi & power on |
+| **Pi — Install directly on the Pi at reboot** | Directly **on the Raspberry Pi itself** (over SSH or local keyboard) | **No** — stages onto your existing 64-bit Ubuntu or Raspberry Pi OS and installs automatically on reboot | Pi that is already booted (no need to pull the SD card) | `sudo stick/pi-install.sh` → `sudo reboot` (or `--reboot`) |
+| **Spare PC (x86_64)** | On your **Mac or Linux computer** (with an 8 GB+ USB stick plugged in) | **Yes** — erases USB stick, then erases the PC's internal disk | Spare Intel / AMD mini PC or desktop | `stick/build.sh` → `stick/flash.sh <disk>` → boot PC from USB |
+
+See [Raspberry Pi support](docs/raspberry-pi.md) for the full Pi model matrix (Pi 3B/3B+/3A+, Zero 2 W, Pi 2B v1.2, Pi 4B/400/CM4, Pi 5/500/500+/CM5) and step-by-step commands for both Pi methods.
+
+### Let an agent set it up
+
+Open a coding agent (T3 Code, Claude Code, Antigravity or Codex) **either on your host Mac/Linux computer** (to flash an SD card / USB drive) **or directly on the Raspberry Pi** (to stage and install at reboot). Paste this:
 
 ```text
 Set up t3os-pi for me. Run this command, then follow ~/t3os/setup/PLAYBOOK.md:
@@ -54,15 +65,11 @@ curl -fsSL -o ~/t3os.tar.gz https://github.com/brrock/t3os-pi/releases/latest/do
 If ~/t3os already exists, use that folder.
 ```
 
-The agent looks at how your computer is set up and shows you one short plan. Say "go", and
-it makes the stick, tells you what to press on the PC, and connects everything. Plan 30 to
-60 minutes. Most of that is waiting.
+The agent detects whether it is running on a host computer or on a Raspberry Pi, asks/confirms whether you want to **flash an SD card / SSD** or **install on the Pi at reboot**, and shows you one short plan before changing anything. Say "go" to proceed. Plan 30 to 60 minutes (mostly waiting).
 
-The agent needs permission to run commands on your computer. The plan names
-each drive that it erases, and has a table of what gets copied to the PC. You can read
-[the playbook](setup/PLAYBOOK.md) first.
+The agent needs permission to run commands. The plan names every drive that will be erased (if flashing) and what gets copied. You can read [the playbook](setup/PLAYBOOK.md) first.
 
-No agent? [Set it up by hand](docs/setup-by-hand.md).
+No agent? [Raspberry Pi guide](docs/raspberry-pi.md) or [set up a PC by hand](docs/setup-by-hand.md).
 
 After that, [daily use](docs/daily-use.md) says how to give it work, watch an agent, update
 the PC and [remove t3os](docs/daily-use.md#remove-t3os). [Why agents need this](docs/why.md)

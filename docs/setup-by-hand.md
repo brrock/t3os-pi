@@ -1,10 +1,12 @@
 # Set up by hand
 
-These are the steps that the setup agent does for you. You need a Mac or Linux
-computer, the PC, and a USB drive of 8 GB or more. Setting up a **Raspberry Pi**
-(Pi 3+, Zero 2 W, Pi 4, Pi 400, CM4, Pi 5, Pi 500, CM5) instead? See
-[Raspberry Pi support](raspberry-pi.md) for both the host SD-card image builder
-(`stick/build-pi.sh`) and the on-Pi reboot installer (`stick/pi-install.sh`). Read
+> [!NOTE]
+> **Setting up a Raspberry Pi?** Choose your path in [Raspberry Pi support](raspberry-pi.md):
+> - **From a host computer (flash SD card / SSD):** run `stick/build-pi.sh` and `stick/flash.sh` on your Mac/Linux computer, then insert into the Pi and boot.
+> - **Directly on the Raspberry Pi (no flashing, installs at reboot):** run `sudo stick/pi-install.sh` on your booted 64-bit Pi, then `sudo reboot`.
+
+The steps below are for a **spare x86_64 PC** from a USB stick. You need a Mac or Linux
+computer, the PC, and a USB drive of 8 GB or more. Read
 [Security](security.md) first.
 
 Run the commands on your own computer, in a terminal.
