@@ -202,7 +202,10 @@ case $user in root | admin | backup | games | news | mail | man | list | staff |
   fail "Ubuntu reserves the user name '$user'; set T3OS_USER to another name" ;;
 esac
 # useradd refuses these, and the installer runs useradd after it has erased the disk.
-[[ ${T3OS_NAME:-} != *[:$'\t\r\n']* ]] || fail "T3OS_NAME '$T3OS_NAME' cannot have a colon, tab or line break"
+# In the C locale, because useradd accepts U+0080 to U+009F.
+if (LC_ALL=C; [[ ${T3OS_NAME:-} == *[:[:cntrl:]]* ]]); then
+  fail "T3OS_NAME '$T3OS_NAME' cannot have a colon or a control character, such as a tab or line break"
+fi
 prefix=${T3OS_HOSTNAME_PREFIX:-t3os}
 for n in "$prefix" "${T3OS_HOSTNAME:-ok}"; do
   [[ $n =~ ^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$ ]] || fail "'$n' is not a valid host name: use a-z, 0-9 and -"
