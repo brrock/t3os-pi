@@ -61,7 +61,7 @@ so run `T3OS_LAYER="$HOME/my layer" stick/build.sh` to use the same path.
 
 ## What it installs
 
-- **Agents:** Claude Code, Codex, OpenCode, T3 Code
+- **Agents:** Claude Code, Codex, Antigravity, OpenCode, T3 Code
 - **Languages:** Node (with Vite+, pnpm, Bun and fnm), Python (with uv), Go, Rust, and
   a C compiler
 - **Tools:** Git, GitHub CLI, ripgrep, fd, jq, tmux, ffmpeg, ImageMagick, SQLite,
@@ -132,7 +132,7 @@ can use at most 6 GB of memory and 1 GB of swap for each screen.
 - Shells and T3 Code start without a `DISPLAY`. A stuck X server can stop even a
   headless Chromium that inherits it.
 - After an agent calls `screen_info`, its next shell command gets the display of
-  its screen. `agent-shell.sh` does this, through `BASH_ENV` for Codex and a
+  its screen. `agent-shell.sh` does this, through `BASH_ENV` for Codex and Antigravity and a
   `SessionStart` hook for Claude Code. An explicit `DISPLAY` wins (for example
   from SSH or `xvfb-run`), except one inherited from an outer agent that started
   this one.
@@ -279,9 +279,9 @@ The main files in `root/`:
 | `usr/local/bin/t3os-space` | The daemon for agent screens |
 | `usr/local/lib/t3os/desktop_mcp.py` | The `desktop` MCP server. It needs only Python |
 | `usr/local/lib/t3os/agent-shell.sh` | Gives each shell command the display of its session |
-| `etc/t3os/AGENTS.md` | What agents must know about the PC. Claude Code and Codex load it in each session |
+| `etc/t3os/AGENTS.md` | What agents must know about the PC. Claude Code, Codex and Antigravity load it in each session |
 | `etc/t3os/firewall.nft` | The [firewall](../docs/security.md#the-firewall). `t3os-firewall.service` loads it before the network starts |
-| `etc/claude-code/managed-settings.json`, `etc/codex/hooks.json` | What runs when a session starts: `t3os update --notice`, and for Claude Code also `agent-shell.sh` |
+| `etc/claude-code/managed-settings.json`, `etc/codex/hooks.json`, `etc/t3os/antigravity-plugin/` | What runs when a session starts: `t3os update --notice`, and for Claude Code also `agent-shell.sh` |
 | `usr/local/sbin/net-watchdog` | Repairs a lost network. It never restarts the PC |
 | `usr/local/sbin/t3os-kernel-check` | The kernel error at each start |
 | `etc/sysctl.d/90-t3os.conf` | Restart after a crash, more file watchers, sandboxes for browsers |

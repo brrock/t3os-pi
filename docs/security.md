@@ -80,7 +80,7 @@ with the stick, can pretend to be another one. For separate keys, use another
 
 ## What the PC stores
 
-Logins are plain files in your home folder: Claude Code, Codex, GitHub and T3
+Logins are plain files in your home folder: Claude Code, Codex, Antigravity, GitHub and T3
 Code. **The disk is not encrypted.** Without a password at start, the PC can
 restart when nobody is there. The price is that a thief can read the disk.
 
@@ -90,8 +90,9 @@ write all repositories that you can.
 
 The setup agent copies a proxy or API key if you use one here. For a Claude subscription,
 you generate a new token on your computer with `claude setup-token` and send it to the PC;
-your own Claude login stays here. Codex signs in on the PC itself, so `~/.codex/auth.json`
-is never copied. The plan lists what leaves this computer before you say "go", and
+your own Claude login stays here. Codex and Antigravity sign in on the PC itself, so
+`~/.codex/auth.json` and local Google credentials are never copied. The plan lists what leaves
+this computer before you say "go", and
 `stick/build.sh` prints what goes on the USB drive.
 
 ## What t3os sends
@@ -120,7 +121,7 @@ is never copied. The plan lists what leaves this computer before you say "go", a
   which release is the newest. GitHub sees the IP address of your network, as with any
   download. The command also asks when someone runs `t3os info`, `guide` or `update`.
 
-T3 Code, Claude Code, Codex and Chrome have their own rules.
+T3 Code, Claude Code, Codex, Antigravity and Chrome have their own rules.
 
 ## If you lose the PC or the stick
 
@@ -130,7 +131,7 @@ T3 Code, Claude Code, Codex and Chrome have their own rules.
    The title is the name of the PC with a date, or `GitHub CLI`.
 3. Revoke "GitHub CLI" in your [GitHub applications](https://github.com/settings/applications).
    This signs out `gh` on your other computers too.
-4. Revoke the Claude and Codex logins in your account settings, and any API key
+4. Revoke the Claude, Codex and Antigravity logins in your account settings, and any API key
    that was on the PC.
 5. Remove the PC in T3 Code under **Settings → Environments**.
 6. Change your Wi-Fi password if the stick had it.
@@ -158,7 +159,7 @@ T3 Code, Claude Code, Codex and Chrome have their own rules.
   downloads the packages itself.
 - It turns off sleep, runs the processor at full speed, restarts after a kernel
   crash, prefers IPv4, and removes snap. On a laptop it stops charging at 80%.
-- First boot runs the installers of Claude Code, Codex, T3 Code and some dev
+- First boot runs the installers of Claude Code, Codex, Antigravity, T3 Code and some dev
   tools from their own websites. t3os does not check what is in them.
 
 t3os collects no usage data. It only [counts installs](#what-t3os-sends). Ubuntu and the

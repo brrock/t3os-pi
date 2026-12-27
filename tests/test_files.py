@@ -21,7 +21,9 @@ except ImportError:
 
 class FileTests(unittest.TestCase):
     def test_json_and_xml_parse(self):
-        json.loads((ROOT / "etc/claude-code/managed-settings.json").read_text())
+        for name in ("etc/claude-code/managed-settings.json", "etc/codex/hooks.json",
+                     "etc/t3os/antigravity-plugin/plugin.json", "etc/t3os/antigravity-plugin/hooks.json"):
+            json.loads((ROOT / name).read_text())
         ET.parse(ROOT / "etc/xdg/t3os/openbox-menu.xml")
 
     @unittest.skipUnless(yaml, "needs PyYAML")

@@ -48,7 +48,8 @@ class AgentShellTests(unittest.TestCase):
 
             claude = dict(CLAUDE_CODE_SESSION_ID="session", CLAUDE_ENV_FILE=str(user_env), SESSION=str(session))
             codex = dict(CODEX_THREAD_ID="session", BASH_ENV=str(hook))
-            for env in (claude, codex):
+            antigravity = dict(ANTIGRAVITY_CONVERSATION_ID="session", BASH_ENV=str(hook))
+            for env in (claude, codex, antigravity):
                 self.assertEqual(display(**env), "unset")
                 mapping.write_text(":101\n")
                 self.assertEqual(display(**env), ":101")
@@ -63,6 +64,8 @@ class AgentShellTests(unittest.TestCase):
             sock.with_name("X102").touch()
             for inner in (dict(T3OS_AGENT="codex", CODEX_THREAD_ID="inner", CLAUDE_CODE_SESSION_ID="outer"),
                           dict(T3OS_AGENT="claude", CLAUDE_CODE_SESSION_ID="inner", CODEX_THREAD_ID="outer"),
+                          dict(T3OS_AGENT="claude", CLAUDE_CODE_SESSION_ID="inner", ANTIGRAVITY_CONVERSATION_ID="outer"),
+                          dict(T3OS_AGENT="antigravity", ANTIGRAVITY_CONVERSATION_ID="inner", CLAUDE_CODE_SESSION_ID="outer"),
                           dict(T3OS_AGENT="claude", CLAUDE_CODE_SESSION_ID="inner")):  # Claude in Claude
                 env = dict(claude, BASH_ENV=str(hook), T3OS_SCREEN="outer :101", **inner) | inner
                 with self.subTest(inner=inner), socket.socket(socket.AF_UNIX) as own:
@@ -97,6 +100,7 @@ class AgentShellTests(unittest.TestCase):
             for agent_env in (
                 {"T3OS_AGENT": "codex", "CODEX_THREAD_ID": "session"},
                 {"T3OS_AGENT": "claude", "CLAUDE_CODE_SESSION_ID": "session"},
+                {"T3OS_AGENT": "antigravity", "ANTIGRAVITY_CONVERSATION_ID": "session"},
             ):
                 with self.subTest(agent=agent_env["T3OS_AGENT"]):
                     env = {"PATH": "/usr/bin:/bin", "BASH_ENV": str(hook), **agent_env}

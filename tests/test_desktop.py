@@ -219,6 +219,38 @@ systemctl() {
                 if off == units[2:]:
                     self.assertEqual(os.readlink(user / units[-1]), "/dev/null")
                 self.assertIn("notes", (root / "etc/codex/managed_config.toml").read_text())
+                self.assertEqual(os.readlink(root / "etc/t3os/antigravity-plugin/rules/AGENTS.md"), "./etc/t3os/AGENTS.md")
+
+    def test_setup_links_antigravity_plugin_into_user_home_when_root(self):
+        setup = (ROOT / "usr/local/sbin/t3os-desktop-setup").read_text().replace("/etc/", "./etc/") \
+            .replace("/usr/local/lib/t3os/packages.sh", "./packages.sh")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home/tester"
+            home.mkdir(parents=True)
+            for folder in ("etc/xdg/openbox", "etc/xdg/t3os", "etc/t3os"):
+                (root / folder).mkdir(parents=True)
+            (root / "etc/xdg/openbox/rc.xml").touch()
+            (root / "etc/t3os/settings").touch()
+            (root / "etc/t3os/AGENTS.md").write_text("notes")
+            shutil.copy(ROOT / "usr/local/lib/t3os/packages.sh", root)
+            mocks = f"""
+apt-get() {{ :; }}
+usermod() {{ :; }}
+glib-compile-schemas() {{ :; }}
+google-chrome-stable() {{ :; }}
+systemctl() {{ :; }}
+id() {{ [ "$1" = -u ] && echo 0 || command id "$@"; }}
+getent() {{ echo "tester:x:1000:1000::/{home.relative_to('/')}:/bin/bash"; }}
+runuser() {{ shift 3; "$@"; }}
+"""
+            (root / "setup").write_text(mocks + setup)
+            result = subprocess.run(["bash", "./setup"], cwd=root, capture_output=True, text=True,
+                                    env={"PATH": "/usr/bin:/bin", "T3OS_USER": "tester"})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            link = home / ".gemini/config/plugins/t3os"
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(os.readlink(link), "./etc/t3os/antigravity-plugin")
 
     def test_setup_does_not_take_our_chrome_wrapper_for_chrome(self):
         setup = (ROOT / "usr/local/sbin/t3os-desktop-setup").read_text()
@@ -251,10 +283,10 @@ systemctl() {
         self.assertIn("■ installing x", issue)
         self.assertRegex(issue, r"\x1b\[30;42m  READY ")  # green
         self.assertEqual(list(bars.values()), [
-            ("45", "SETTING UP: STEP 3 OF 10"), ("43", "NO INTERNET YET"), ("43", "A STEP FAILED. IT TRIES AGAIN BY ITSELF"),
+            ("45", "SETTING UP: STEP 3 OF 11"), ("43", "NO INTERNET YET"), ("43", "A STEP FAILED. IT TRIES AGAIN BY ITSELF"),
             ("43", "NO NETWORK CARD FOUND"), ("43", "READY, BUT SOMETHING IS MISSING")])
         firstboot = (ROOT / "usr/local/sbin/t3os-firstboot").read_text()
-        self.assertEqual(len(re.findall(r"^ *(?:try_)?step \w+ \"", firstboot, re.M)), 10)  # `steps` in the script
+        self.assertEqual(len(re.findall(r"^ *(?:try_)?step \w+ \"", firstboot, re.M)), 11)  # `steps` in the script
         # The console font of the box has these two and no half blocks.
         self.assertEqual({c for c in issue if ord(c) > 126}, {"█", "■"})
 

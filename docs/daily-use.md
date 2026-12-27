@@ -8,7 +8,7 @@ start with `bin/` or `stick/` run on your own computer, in the `~/t3os` folder.
 - **T3 Code:** click **New thread**, pick the PC as the environment, and choose a
   project or **No project** (needs no repository). For a quick check, ask "What
   is the name of this computer, and which folder are you in?".
-- **SSH:** run `ssh t3os`, then `claude` or `codex`. Start `tmux` first if the work
+- **SSH:** run `ssh t3os`, then `claude`, `codex` or `agy`. Start `tmux` first if the work
   must go on after you close the connection.
 
 Keep projects in `~/Code` on the PC.
@@ -27,9 +27,10 @@ Optional setup in T3 Code:
   **All environments**, open the layers icon next to a differing setting, and click
   **Apply to all** (offline computers keep their values).
 - **More providers:** open **Settings → Providers**, choose the PC, turn on a provider
-  such as Antigravity, install it there if missing, and click **Sign in**.
-- **Skills:** copy your skills from `~/.claude/skills`, `~/.codex/skills`, or
-  `~/.agents/skills` to the PC after checking them for passwords and local paths.
+  such as Antigravity, and click **Sign in**.
+- **Skills:** copy your skills from `~/.claude/skills`, `~/.codex/skills`,
+  `~/.gemini/config/skills`, or `~/.agents/skills` to the PC after checking them for
+  passwords and local paths.
 
 ## Watch an agent
 
@@ -57,7 +58,7 @@ the setup.
 
 ## Updates
 
-These update by themselves: Claude Code and Codex each hour, and Ubuntu security
+These update by themselves: Claude Code, Codex and Antigravity each hour, and Ubuntu security
 fixes, Chrome, the GitHub CLI and Tailscale each day. Running agents keep their
 version until they end, and an open Chrome keeps its version until it closes. An
 update of Tailscale restarts it. This can end an SSH session over Tailscale, so use

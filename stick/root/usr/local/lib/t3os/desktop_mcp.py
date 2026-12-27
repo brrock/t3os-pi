@@ -1,4 +1,4 @@
-"""Desktop MCP server: lets Claude Code and Codex see and drive a screen with
+"""Desktop MCP server: lets Claude Code, Codex and Antigravity see and drive a screen with
 screenshots, the mouse, and the keyboard.
 
 Each agent session gets its own screen (a t3os-space) on its first GUI action.
@@ -7,9 +7,9 @@ deletes the space 30 minutes after that connection closes, even if this process
 is killed or runs in Codex's sandbox. You watch any space from the main screen's
 t3os menu. T3OS_DISPLAY=:99 makes a session share the main screen instead.
 
-The space is tagged with the session's key (Claude's CLAUDE_CODE_SESSION_ID, or
-the thread id Codex sends with each tool call), so the session's shell commands
-get its DISPLAY too (see /usr/local/lib/t3os/agent-shell.sh).
+The space is tagged with the session's key (Claude's CLAUDE_CODE_SESSION_ID,
+Codex's thread id, or Antigravity's ANTIGRAVITY_CONVERSATION_ID), so the
+session's shell commands get its DISPLAY too (see /usr/local/lib/t3os/agent-shell.sh).
 
 Standard library only. Codex starts one of these per thread and keeps it until
 its app server restarts, so the process must stay small.
@@ -17,6 +17,7 @@ its app server restarts, so the process must stay small.
 desktop.sh registers it for each agent:
   claude mcp add --scope user desktop -- /usr/bin/python3 <this file>
   ~/.codex/config.toml: [mcp_servers.desktop], with default_tools_approval_mode = "approve"
+  ~/.gemini/config/mcp_config.json: mcpServers.desktop
 """
 
 import base64
@@ -55,7 +56,7 @@ lock = threading.Lock()  # tools can run in parallel; they share one space
 mouse_lock = threading.Lock()  # a click during a drag would release the button
 type_lock = threading.Lock()  # two texts at once would take each other's spare keys
 notices: list[str] = []  # told to the agent once, in the next tool result
-session = {"key": os.environ.get("CLAUDE_CODE_SESSION_ID", "")}  # Codex: set from each call
+session = {"key": os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("ANTIGRAVITY_CONVERSATION_ID") or ""}  # Codex: set from each call
 
 
 class Image:
@@ -162,8 +163,9 @@ def display() -> str:
         if "display" not in space:
             with open(f"/proc/{os.getppid()}/comm") as f:
                 agent = f.read().strip()
+            label = {"agy": "Antigravity"}.get(agent, agent.capitalize())
             space.update(daemon({"op": "create", "key": session["key"],
-                                 "label": f"{agent.capitalize()} · {os.path.basename(folder()) or '/'}"}))
+                                 "label": f"{label} · {os.path.basename(folder()) or '/'}"}))
             if session.pop("lost_screen", False):
                 notices.append(f"Your old screen is gone. You now have a new empty screen, "
                                f"DISPLAY={space['display']}. Start your apps again on "
@@ -522,7 +524,8 @@ def content(result) -> list[dict]:
 def call(rid, params: dict) -> None:
     """Runs one tool call and sends its result. Tool errors go back to the
     agent as an error result, not a protocol error."""
-    key = (params.get("_meta") or {}).get("threadId")
+    meta = params.get("_meta") or {}
+    key = meta.get("threadId") or meta.get("conversationId")
     if key and not session["key"]:
         session["key"] = re.sub(r"[^A-Za-z0-9-]", "", str(key))[:64]
     try:

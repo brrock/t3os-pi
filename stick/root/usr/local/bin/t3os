@@ -583,14 +583,14 @@ def append(entry: dict) -> None:
 
 
 def agent() -> str:
-    names = {"CLAUDECODE": "claude", "CODEX_THREAD_ID": "codex"}
+    names = {"CLAUDECODE": "claude", "CODEX_THREAD_ID": "codex", "ANTIGRAVITY_AGENT": "antigravity"}
     return next((name for key, name in names.items() if os.environ.get(key)), "unknown")
 
 
 def update(args: argparse.Namespace) -> None:
     entries, _ = history()
     if args.notice:
-        return notice(entries)
+        return notice(entries, antigravity=args.antigravity)
     if args.action == "show":
         return show_update(entries)
     if args.action == "told":
@@ -709,7 +709,7 @@ def recent(when) -> bool:
     return isinstance(when, float) and 0 <= time.time() - when < 86400
 
 
-def notice(entries: List[dict]) -> None:
+def notice(entries: List[dict], antigravity: bool = False) -> None:
     """One line for a new session when there is news. It asks GitHub once a day, and is silent for a
     day after an agent told the user. T3 Code also starts sessions that have no tools and no user, so
     a session that only got the line does not count."""
@@ -721,19 +721,23 @@ def notice(entries: List[dict]) -> None:
         if newest:
             state = notice_state(newest=list(newest))
     now, start = (entries[-1] if entries else {}), open_start(entries)
-    if start and time.time() - seconds(start.get("time")) < 3600:
-        return  # it can still run
-    if recent(state.get("told")) and state["told"] > (seconds(start.get("time")) + 1 if start else 0):
-        return
-    declined = [(e.get("target") or {}).get("version") for e in entries if e.get("kind") == "update-declined"]
-    version = (state.get("newest") or [None])[0]
-    then = "Then run: t3os update told. If you cannot run commands, ignore this."
-    if start:
-        print(f"t3os: an update to {label(start.get('target') or {})} started on {start.get('time')} and has no end. "
-              f"Details: t3os info. If your user knows nothing about it, tell them in one line. {then}")
-    elif number(now.get("version")) < number(version) and version not in declined:
-        print(f"{test_note()}t3os {version} is out, and this PC runs {label(now)}. Tell your user in one line. {then} "
-              "Update only after they say yes. Details: t3os update")
+    message = ""
+    if not (start and time.time() - seconds(start.get("time")) < 3600) and not (
+        recent(state.get("told")) and state["told"] > (seconds(start.get("time")) + 1 if start else 0)
+    ):
+        declined = [(e.get("target") or {}).get("version") for e in entries if e.get("kind") == "update-declined"]
+        version = (state.get("newest") or [None])[0]
+        then = "Then run: t3os update told. If you cannot run commands, ignore this."
+        if start:
+            message = (f"t3os: an update to {label(start.get('target') or {})} started on {start.get('time')} and has no end. "
+                       f"Details: t3os info. If your user knows nothing about it, tell them in one line. {then}")
+        elif number(now.get("version")) < number(version) and version not in declined:
+            message = (f"{test_note()}t3os {version} is out, and this PC runs {label(now)}. Tell your user in one line. {then} "
+                       "Update only after they say yes. Details: t3os update")
+    if antigravity:
+        print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": message}}]} if message else {}))
+    elif message:
+        print(message)
 
 
 # -------------------------------------------------------------------- main
@@ -776,6 +780,7 @@ def parse(argv: List[str]) -> argparse.Namespace:
     sub.add_argument("text", nargs="?",
                      help="the full NEW commit for `start`, the reason for `stopped`, the version for `declined`")
     sub.add_argument("--notice", action="store_true", help=argparse.SUPPRESS)
+    sub.add_argument("--antigravity", action="store_true", help=argparse.SUPPRESS)
     sub.set_defaults(run=update)
     verbs.add_parser("doctor", help="check this PC. Changes nothing")
     args = parser.parse_args(argv)
@@ -793,7 +798,8 @@ def main() -> int:
         try:
             args.run(args)
         except Exception:  # a session must start, whatever is wrong here
-            pass
+            if getattr(args, "antigravity", False):
+                print("{}")
         return 0
     try:
         args.run(args)

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Codex uses BASH_ENV. Bash skips it when stdin is a socket, and Claude passes
+# Codex and Antigravity use BASH_ENV. Bash skips it when stdin is a socket, and Claude passes
 # one for commands with a heredoc, so its SessionStart hook also sources this
 # file before each command. Use only builtins, even on repeats.
 # A nested agent inherits both session IDs; T3OS_AGENT comes from the inner agent's
@@ -7,7 +7,8 @@
 case ${T3OS_AGENT:-} in
   claude) _t3os_key=${CLAUDE_CODE_SESSION_ID:-} ;;
   codex) _t3os_key=${CODEX_THREAD_ID:-} ;;
-  *) _t3os_key=${CLAUDE_CODE_SESSION_ID:-${CODEX_THREAD_ID:-}} ;;
+  antigravity) _t3os_key=${ANTIGRAVITY_CONVERSATION_ID:-} ;;
+  *) _t3os_key=${CLAUDE_CODE_SESSION_ID:-${CODEX_THREAD_ID:-${ANTIGRAVITY_CONVERSATION_ID:-}}} ;;
 esac
 if [[ $_t3os_key =~ ^[a-zA-Z0-9-]{1,64}$ ]]; then
   # Older T3 servers can still pass the shared viewer's DISPLAY to agents.

@@ -493,6 +493,26 @@ tar() { :; }
                 self.assertIn(header, text)
                 self.assertIn(("\n  " if header else "\n") + new, text)
 
+    def test_antigravity_keeps_other_mcp_servers_and_registers_desktop(self):
+        writer = (STICK / "desktop.sh").read_text().split("r 'python3 -' <<'PY'\n")[2].split("\nPY\n", 1)[0]
+        import json
+        for existing in (None, "", '{"mcpServers": {"other": {"url": "https://example.com/mcp"}}}'):
+            with self.subTest(existing=existing), tempfile.TemporaryDirectory() as home:
+                config = Path(home) / ".gemini/config/mcp_config.json"
+                if existing is not None:
+                    config.parent.mkdir(parents=True)
+                    config.write_text(existing)
+                for _ in range(2):
+                    subprocess.run([sys.executable, "-c", writer], env={"HOME": home}, check=True)
+                data = json.loads(config.read_text())
+                self.assertEqual(data["mcpServers"]["desktop"], {
+                    "command": "/usr/bin/python3",
+                    "args": ["/usr/local/lib/t3os/desktop_mcp.py"],
+                    "disabled": False,
+                })
+                if existing and "other" in existing:
+                    self.assertEqual(data["mcpServers"]["other"], {"url": "https://example.com/mcp"})
+
 
 class GitHubSetupTests(unittest.TestCase):
     def test_existing_signing_key_is_not_readded_under_pipefail(self):

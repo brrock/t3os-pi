@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Installs the agent screens and the desktop MCP server on a t3os box, from the
 # setup machine: Xvnc :99 with openbox, the per-session space daemon, the VNC
-# password, the tailnet VNC port, and the `desktop` MCP server for Claude Code
-# and Codex. Run it once after first boot, and again to update the screens.
+# password, the tailnet VNC port, and the `desktop` MCP server for Claude Code,
+# Codex and Antigravity. Run it once after first boot, and again to update the screens.
 #   stick/desktop.sh <ssh-host> [color]      e.g. desktop.sh t3os '#ffbf00'
 # The color is for the box name on the main screen (default white).
 # It restarts the user manager only when the GPU groups are missing.
@@ -53,6 +53,8 @@ COPYFILE_DISABLE=1 tar -C "$here/root" -cf - \
   usr/local/sbin/t3os-desktop-setup usr/local/lib/t3os/packages.sh usr/local/bin/t3os etc/codex/hooks.json \
   usr/local/lib/t3os/desktop_mcp.py usr/local/lib/t3os/wait_button.py usr/local/lib/t3os/capture_screen.py \
   usr/local/lib/t3os/agent-shell.sh etc/claude-code/managed-settings.json \
+  etc/environment.d/90-t3os-agent-shell.conf etc/profile.d/t3os-agent-shell.sh \
+  etc/t3os/antigravity-plugin \
   etc/t3os/AGENTS.md etc/tmpfiles.d/t3os-spaces.conf etc/sysctl.d/90-t3os.conf |
   r 'set -o pipefail; sudo tar -C / --no-same-owner -xvf - 2>/dev/null | (cd / && sudo xargs -d "\n" chmod u=rwX,go=rX)'
 r 'sudo tee /usr/local/bin/t3os-doctor >/dev/null && sudo chmod 755 /usr/local/bin/t3os-doctor' <"$here/../bin/t3os-doctor"
@@ -87,6 +89,9 @@ r 'systemctl --user daemon-reload &&
    if systemctl --user show-environment | grep -Fxq "DISPLAY=:99"; then
      systemctl --user unset-environment DISPLAY
    fi &&
+   if ! systemctl --user show-environment | grep -q "^BASH_ENV="; then
+     systemctl --user set-environment BASH_ENV=/usr/local/lib/t3os/agent-shell.sh
+   fi &&
    systemctl --user enable --now t3os-display t3os-wm t3os-panel t3os-spaced &&
    export DISPLAY=:99 &&
    { xdpyinfo | grep -q " 1440x900 " ||
@@ -119,6 +124,25 @@ if "default_tools_approval_mode" not in s.split(head, 1)[1].split("\n[", 1)[0]:
     s = s.replace(head, head + 'default_tools_approval_mode = "approve"\n', 1)
 p.write_text(s)
 PY
+# Antigravity reads user-global MCP servers from ~/.gemini/config/mcp_config.json.
+r 'python3 -' <<'PY'
+import json
+from pathlib import Path
+p = Path.home() / ".gemini/config/mcp_config.json"
+p.parent.mkdir(parents=True, exist_ok=True)
+data = json.loads(p.read_text()) if p.exists() and p.read_text().strip() else {}
+if not isinstance(data, dict):
+    data = {}
+servers = data.get("mcpServers")
+if not isinstance(servers, dict):
+    servers = data["mcpServers"] = {}
+servers["desktop"] = {
+    "command": "/usr/bin/python3",
+    "args": ["/usr/local/lib/t3os/desktop_mcp.py"],
+    "disabled": False,
+}
+p.write_text(json.dumps(data, indent=2) + "\n")
+PY
 
 # Linux keeps new files in memory for up to 30 seconds. Without this, a pulled plug right
 # after the setup leaves them empty, also the t3os command.
@@ -129,3 +153,4 @@ r 'unshare -Ur true && echo "user namespaces: ok"'
 r 'test -S /tmp/t3os-spaces/ctl.sock && echo "space daemon: ok"'
 r 'bash -lc "claude mcp get desktop"' | grep -E "Status|desktop"
 r 'codex mcp get desktop 2>&1 | grep -E "enabled|approval"; grep -A4 "^[[:space:]]*\[mcp_servers.desktop\]" ~/.codex/config.toml | grep -q "approval_mode = \"approve\"" && echo "codex desktop MCP: ok"'
+r 'bash -lc "if command -v agy >/dev/null; then agy mcp list | grep -E \"NAME|desktop\"; else echo \"antigravity desktop MCP: configured (agy not installed)\"; fi"'

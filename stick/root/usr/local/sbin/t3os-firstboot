@@ -160,6 +160,8 @@ claude() { as_user 'curl -fsSL https://downloads.claude.ai/claude-code-releases/
 
 codex() { as_user 'curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh'; }
 
+antigravity() { as_user 'curl -fsSL https://antigravity.google/cli/install.sh | bash'; }
+
 # The T3 Code server, as a user service.
 t3code() {
   as_user 'systemctl --user daemon-reload && systemctl --user enable --now t3os-update-agents.timer'
@@ -291,6 +293,7 @@ tools=$!
 try_step desktop "installing the agent screen"
 try_step claude "installing Claude Code"
 try_step codex "installing Codex"
+try_step antigravity "installing Antigravity"
 try_step t3code "installing T3 Code"
 ! kill -0 "$tools" 2>/dev/null || status "installing dev tools (slow)"
 if wait "$tools"; then finished+=("installing dev tools"); else failed+=(tools); fi

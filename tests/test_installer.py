@@ -389,6 +389,7 @@ tools() {
 desktop() { echo ran >>desktop.runs; touch desktop.up; wait_for tools.up; }
 claude() { [[ -e online ]] || { echo no claude; false; }; }
 codex() { :; }
+antigravity() { :; }
 t3code() { :; }
 finished=(start)  # the Bash of macOS cannot expand an empty array
 """ + lanes + r"""
@@ -403,8 +404,8 @@ echo "failed: ${failed[*]-}"
                 return [line for line in lines if line.startswith("t3os: ")], lines[-2:]
             screen, end = boot()
             self.assertEqual(screen, [f"t3os: installing {what}" for what in (
-                "the agent screen", "Claude Code", "Codex", "T3 Code", "dev tools (slow)")])
-            self.assertEqual(end, ["finished: start installing the agent screen installing Codex installing T3 Code",
+                "the agent screen", "Claude Code", "Codex", "Antigravity", "T3 Code", "dev tools (slow)")])
+            self.assertEqual(end, ["finished: start installing the agent screen installing Codex installing Antigravity installing T3 Code",
                                    "failed: claude tools"])
             self.assertEqual(Path(tmp, "tools.log").read_text(), "blocked\n")
             self.assertFalse(Path(tmp, "tools.done").exists())
@@ -413,7 +414,7 @@ echo "failed: ${failed[*]-}"
             screen, end = boot()
             self.assertEqual(screen[0], "t3os: installing Claude Code")
             self.assertEqual(end, ["finished: start installing the agent screen installing Claude Code installing Codex "
-                                   "installing T3 Code installing dev tools", "failed: "])
+                                   "installing Antigravity installing T3 Code installing dev tools", "failed: "])
             self.assertEqual(Path(tmp, "tools.runs").read_text(), "ran\nran\n")
             self.assertEqual(Path(tmp, "desktop.runs").read_text(), "ran\n")
 

@@ -486,6 +486,16 @@ class DesktopMcpTests(unittest.TestCase):
             self.assertEqual(cmp.returncode, 0, cmp.stderr)
             self.assertEqual(cmp.stderr.strip().split()[0], "0")
 
+    def test_antigravity_session_key_comes_from_env_or_meta(self):
+        with mock.patch.dict(os.environ, {"ANTIGRAVITY_CONVERSATION_ID": "conv-123"}, clear=True):
+            self.assertEqual(load_server().session["key"], "conv-123")
+        with mock.patch.dict(os.environ, {}, clear=True):
+            server = load_server()
+            self.assertEqual(server.session["key"], "")
+            with mock.patch.object(server, "send"):
+                server.call(1, {"name": "wait", "arguments": {"seconds": 0}, "_meta": {"conversationId": "conv-456"}})
+            self.assertEqual(server.session["key"], "conv-456")
+
 
 if __name__ == "__main__":
     unittest.main()
