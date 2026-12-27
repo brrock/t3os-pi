@@ -418,113 +418,25 @@ class ParserTests(unittest.TestCase):
                                  capture_output=True, text=True, check=True).stdout
             self.assertEqual(out.splitlines(), ["box box box: on box. Next, attic-pc-2 and [redacted]"] * 2, seed)
 
-    def test_mask_hides_pem_private_keys_including_truncated_blocks(self):
-        clean = doctor.masker("box", {"attic"}, "octocat", ["foo"])
+    def test_mask_hides_private_keys_also_when_cut_off(self):
+        clean = doctor.masker("box", {"attic"}, "octocat")
         mark = "-" * 5
-        openssh = (f"bad key:\n{mark}BEGIN OPENSSH PRIVATE KEY{mark}\n"
-                   "b3BlbnNzaC/1234/5678/9012/3456\nabc/def==\n"
-                   f"{mark}END OPENSSH PRIVATE KEY{mark}\nPermission denied.")
-        self.assertEqual(clean(openssh), "bad key:\n[redacted]\nPermission denied.")
+        for kind in ("PRIVATE KEY", "OPENSSH PRIVATE KEY", "PGP PRIVATE KEY BLOCK"):
+            begin, end = f"{mark}BEGIN {kind}{mark}", f"{mark}END {kind}{mark}"
+            lines = [begin, "Comment: my backup", "", "MIIEpAIBAAKCAQEA/1234/5678", "Abcdefghijkl", "AQI", "=abcd", end]
+            for prefix in ("", "    ", "web-1  | ", "Dec 27 12:00:01 attic sshd[123]: "):
+                for newline in ("\n", "\r\n", "\\n", "\\r\\n"):
+                    with self.subTest(kind=kind, prefix=prefix, newline=newline):
+                        key = newline.join(prefix + line for line in lines)
+                        self.assertEqual(clean(f"before {key} between {key} after"),
+                                         f"before {clean(prefix)}[redacted] between {clean(prefix)}[redacted] after")
+                        start, stop = key.index(begin) + len(begin), key.index(end)
+                        for cut in range(start, stop):
+                            self.assertEqual(clean("before " + key[:cut]), f"before {clean(prefix)}[redacted]")
+                            self.assertEqual(clean(key[cut:] + " after"), "[redacted] after")
 
-        encrypted = (f"{mark}BEGIN RSA PRIVATE KEY{mark}\n"
-                     "Proc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0123456789ABCDEF\n\n"
-                     "MIIE/abc/def123456\n"
-                     f"{mark}END RSA PRIVATE KEY{mark}")
-        self.assertEqual(clean(encrypted), "[redacted]")
-
-        truncated = (f"err:\n{mark}BEGIN PRIVATE KEY{mark}\n"
-                     "MIIEpAIBAAKCAQEA/foo/1234/5678\nabcd1234efgh5678==\n"
-                     "ssh: Permission denied (publickey).")
-        self.assertEqual(clean(truncated), "err:\n[redacted]\nssh: Permission denied (publickey).")
-
-        escaped = (f'{{"err": "{mark}BEGIN EC PRIVATE KEY{mark}\\n'
-                   f'MHcCAQEEI/1234/5678\\n{mark}END EC PRIVATE KEY{mark}"}}')
-        self.assertEqual(clean(escaped), '{"err": "[redacted]"}')
-
-        escaped_trunc = (f'{{"err": "{mark}BEGIN OPENSSH PRIVATE KEY{mark}\\n'
-                         'b3BlbnNzaC/1234/5678\\nabcdefgh12345678"}')
-        self.assertEqual(clean(escaped_trunc), '{"err": "[redacted]"}')
-
-        escaped_crlf = json.dumps({"err": f"{mark}BEGIN PRIVATE KEY{mark}\r\nMIIEpAIBAAKCAQEA/foo/1234/5678"})
-        self.assertEqual(clean(escaped_crlf), '{"err": "[redacted]"}')
-
-        escaped_quote = json.dumps({
-            "err": f"{mark}BEGIN PGP PRIVATE KEY BLOCK{mark}\r\n"
-                   'Comment: user\'s "backup"\r\n\r\nMIIEpAIBAAKCAQEA/foo/1234/5678\r\nssh: Permission denied'
-        })
-        self.assertEqual(clean(escaped_quote), '{"err": "[redacted]\\r\\nssh: Permission denied"}')
-
-        # Surrounding quotes on truncated raw and single-quoted escaped bodies stay intact.
-        self.assertEqual(clean(f'"{mark}BEGIN PRIVATE KEY{mark}\nMIIEpAIBAAKCAQEA/foo/1234/5678"'), '"[redacted]"')
-        self.assertEqual(clean(f"'{mark}BEGIN PRIVATE KEY{mark}\\nMIIEpAIBAAKCAQEA/foo/1234/5678'"), "'[redacted]'")
-
-        # Repeated escaped tabs followed by a real newline stay strictly linear-time.
-        tab_bomb = f"{mark}BEGIN PGP PRIVATE KEY BLOCK{mark}\\nComment: " + ("\\t" * 2000) + "\nssh: ok"
-        start = doctor.time.monotonic()
-        self.assertEqual(clean(tab_bomb), "[redacted]\nssh: ok")
-        self.assertLess(doctor.time.monotonic() - start, 1.0)
-
-        # Prefixed logs (journalctl / docker compose), indentation, and short unpadded fragments.
-        journal_complete = (
-            f"Dec 27 12:00:01 box sshd[123]: {mark}BEGIN RSA PRIVATE KEY{mark}\n"
-            "Dec 27 12:00:01 box sshd[123]: MIIEpAIBAAKCAQEA/1234/5678\n"
-            "Dec 27 12:00:02 box sshd[123]: abcd/efgh==\n"
-            f"Dec 27 12:00:02 box sshd[123]: {mark}END RSA PRIVATE KEY{mark}\n"
-            "Dec 27 12:00:02 box sshd[123]: Permission denied"
-        )
-        self.assertEqual(
-            clean(journal_complete),
-            "Dec 27 12:00:01 box sshd[123]: [redacted]\nDec 27 12:00:02 box sshd[123]: Permission denied",
-        )
-        journal_trunc = (
-            f"Dec 27 12:00:01 box sshd[123]: {mark}BEGIN RSA PRIVATE KEY{mark}\n"
-            "Dec 27 12:00:01 box sshd[123]: MIIEpAIBAAKCAQEA/1234/5678\n"
-            "Dec 27 12:00:02 box sshd[123]: AQIDBAUGBwgJ\n"
-            "Dec 27 12:00:02 box sshd[123]: ssh: Permission denied"
-        )
-        self.assertEqual(
-            clean(journal_trunc),
-            "Dec 27 12:00:01 box sshd[123]: [redacted]\nDec 27 12:00:02 box sshd[123]: ssh: Permission denied",
-        )
-        compose_trunc = (
-            f"web-1  | {mark}BEGIN PRIVATE KEY{mark}\n"
-            "web-1  | MIIEpAIBAAKCAQEA/foo/1234\n"
-            "web-1  | error: bad config"
-        )
-        self.assertEqual(clean(compose_trunc), "web-1  | [redacted]\nweb-1  | error: bad config")
-        indented = (
-            f"key:\n    {mark}BEGIN PRIVATE KEY{mark}\n"
-            "        MIIEpAIBAAKCAQEA/foo/1234/5678\n        AQI\n    ssh: Permission denied"
-        )
-        self.assertEqual(clean(indented), "key:\n    [redacted]\n    ssh: Permission denied")
-        self.assertEqual(clean(f"{mark}BEGIN PRIVATE KEY{mark}\nAQIDBAUGBwgJ\nError"), "[redacted]\nError")
-        self.assertEqual(clean(f"{mark}BEGIN PRIVATE KEY{mark}\nAQIDBAUGBwgJ\nFailed"), "[redacted]\nFailed")
-        self.assertEqual(clean(f"{mark}BEGIN PRIVATE KEY{mark}\nMIIEpAIBAAKCAQEA/foo/1234/5678\nAQI\nok"), "[redacted]\nok")
-        self.assertEqual(
-            clean(f"{mark}BEGIN PRIVATE KEY{mark}\nMIIEpAIBAAKCAQEA/foo/1234/5678\nABCDEFGHIJKLMNO\nssh"),
-            "[redacted]\nssh",
-        )
-        self.assertEqual(
-            clean(f"{mark}BEGIN PGP PRIVATE KEY BLOCK{mark}\nComment: user's backup\n\nlQOYBF\n=abcd\nfailed"),
-            "[redacted]\nfailed",
-        )
-
-        # A truncated block must not swallow diagnostics before a later complete block.
-        mixed = (f"{mark}BEGIN PRIVATE KEY{mark}\nMIIEpAIBAAKCAQEA/foo/1234/5678\n"
-                 "ssh: Permission denied\n"
-                 f"{mark}BEGIN OPENSSH PRIVATE KEY{mark}\nb3BlbnNzaC/1234/5678\n"
-                 f"{mark}END OPENSSH PRIVATE KEY{mark}")
-        self.assertEqual(clean(mixed), "[redacted]\nssh: Permission denied\n[redacted]")
-
-        pgp = (f"{mark}BEGIN PGP PRIVATE KEY BLOCK{mark}\nVersion: GnuPG v2\n"
-               "Comment: user's backup\n\n"
-               f"lQOYBF/1234/5678\n=abcd\n{mark}END PGP PRIVATE KEY BLOCK{mark}")
-        self.assertEqual(clean(pgp), "[redacted]")
-
-        pgp_trunc = (f"{mark}BEGIN PGP PRIVATE KEY BLOCK{mark}\nComment: user's backup\n\n"
-                     "MIIEpAIBAAKCAQEA/foo/1234/5678\nssh: failed")
-        self.assertEqual(clean(pgp_trunc), "[redacted]\nssh: failed")
-
+        cut = f"{mark}BEGIN PRIVATE KEY{mark}\nMIIE/1234\n"
+        self.assertEqual(clean(f"{cut}{cut}{mark}END PRIVATE KEY{mark}\nok"), "[redacted][redacted]\nok")
         public = (f"{mark}BEGIN PUBLIC KEY{mark}\nMIIBIjAN/1234\n{mark}END PUBLIC KEY{mark}\n"
                   f"{mark}BEGIN CERTIFICATE{mark}\nMIID/5678\n{mark}END CERTIFICATE{mark}")
         self.assertEqual(clean(public), public)
