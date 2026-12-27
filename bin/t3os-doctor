@@ -1385,19 +1385,20 @@ def limits_git_tmp_packs(box: Box) -> Result:
     def scan_packs(git_dir: str) -> None:
         nonlocal count, size
         try:
-            with os.scandir(os.path.join(git_dir, "objects", "pack")) as it:
-                for entry in it:
-                    if entry.name.startswith("tmp_pack_"):
-                        try:
-                            info = entry.stat()
-                        except FileNotFoundError:
-                            continue  # Git finished and renamed the pack after scandir found it.
-                        key = (info.st_dev, info.st_ino)
-                        if key not in seen:
-                            seen.add(key)
-                            count, size = count + 1, size + info.st_size
-        except OSError:
-            pass
+            it = os.scandir(os.path.join(git_dir, "objects", "pack"))
+        except (FileNotFoundError, NotADirectoryError):
+            return
+        with it:
+            for entry in it:
+                if entry.name.startswith("tmp_pack_"):
+                    try:
+                        info = entry.stat()
+                    except FileNotFoundError:
+                        continue  # Git finished and renamed the pack after scandir found it.
+                    key = (info.st_dev, info.st_ino)
+                    if key not in seen:
+                        seen.add(key)
+                        count, size = count + 1, size + info.st_size
 
     deferred = []
     for pass_roots in (roots, deferred):
