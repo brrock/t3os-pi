@@ -19,7 +19,7 @@ First install the tools that you need:
 Then get t3os:
 
 ```sh
-curl -fsSL -o ~/t3os.tar.gz https://github.com/pingdotgg/t3os/releases/latest/download/t3os.tar.gz && (test ! -e ~/t3os && tmp=$(mktemp -d ~/.t3os.XXXXXXXX) && trap 'rm -rf "$tmp"' EXIT && tar xzf ~/t3os.tar.gz -C "$tmp" && test -f "$tmp/t3os/setup/PLAYBOOK.md" && mv "$tmp/t3os" ~) && rm ~/t3os.tar.gz
+curl -fsSL -o ~/t3os.tar.gz https://github.com/pingdotgg/t3os/releases/latest/download/t3os.tar.gz && sh -c 'test ! -e ~/t3os && tmp=$(mktemp -d ~/.t3os.XXXXXXXX) && trap "rm -rf \"\$tmp\"" EXIT && tar xzf ~/t3os.tar.gz -C "$tmp" && test -f "$tmp/t3os/setup/PLAYBOOK.md" && mv "$tmp/t3os" ~' && rm ~/t3os.tar.gz
 cd ~/t3os
 ```
 
