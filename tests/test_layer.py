@@ -250,6 +250,14 @@ class LayerTests(unittest.TestCase):
                 text = (self.cache / "stage/autoinstall.yaml").read_text(encoding="utf-8")
                 self.assertIn(f'\n  realname: "{quoted}"\n', text)
 
+    def test_a_full_name_that_useradd_refuses_stops_the_build(self):
+        for name, good in (("Sam :)", False), ("Sam\tB", False), ("Sam\r", False), ("Sam\nB", False),
+                           ("O'Brien, Sam", True), ("", True)):
+            with self.subTest(name=name):
+                result = self.build(T3OS_LAYER=str(self.tmp / "id.pub"), T3OS_NAME=name)
+                self.assertEqual(result.returncode == 0, good, result.stderr)
+                self.assertEqual("cannot have a colon, tab or line break" in result.stderr, not good)
+
     def test_says_which_ssh_keys_it_skips(self):
         keys = self.tmp / "keys"
         keys.write_text('# mine\n\nssh-ed25519 AAAA test\nfrom="10.0.0.0/8" ssh-ed25519 BBBB\n')

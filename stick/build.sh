@@ -201,6 +201,8 @@ case $user in root | admin | backup | games | news | mail | man | list | staff |
   audio | video | voice | input | proxy | ftp | ssh | sudo | adm | kvm | maas | render | scanner | fuse | bind | nobody)
   fail "Ubuntu reserves the user name '$user'; set T3OS_USER to another name" ;;
 esac
+# useradd refuses these, and the installer runs useradd after it has erased the disk.
+[[ ${T3OS_NAME:-} != *[:$'\t\r\n']* ]] || fail "T3OS_NAME '$T3OS_NAME' cannot have a colon, tab or line break"
 prefix=${T3OS_HOSTNAME_PREFIX:-t3os}
 for n in "$prefix" "${T3OS_HOSTNAME:-ok}"; do
   [[ $n =~ ^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$ ]] || fail "'$n' is not a valid host name: use a-z, 0-9 and -"
