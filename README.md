@@ -104,9 +104,9 @@ No spare PC yet? [Try it in a virtual machine](docs/setup-by-hand.md#try-it-in-a
 
 ## Status and limits
 
-**This is Alpha Release 0.0.8.** It is early, and things will break.
+**This is Alpha Release 0.1.0.** It is early, and things will break.
 
-Checked on 2026-12-26.
+Checked on 2026-12-27.
 
 **Tested:** the full install test passes in virtual machines (smallest: 8 GB of RAM and
 a 64 GB disk). 0.0.2 was installed on one real PC by

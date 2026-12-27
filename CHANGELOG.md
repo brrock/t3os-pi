@@ -19,6 +19,24 @@ the diff does not: why, when to skip it, what it closes, and how to see that it 
 "New installs only" lists changes that an installed box cannot get, such as the disk
 layout.
 
+## v0.1.0
+
+First **t3os-pi** alpha release with full 64-bit Raspberry Pi support (Pi 5, Pi 500,
+Pi 500+, CM5, Pi 4B, Pi 400, CM4/CM4S, Pi 3B, Pi 3B+, Pi 3A+, Zero 2 W, Pi 2B v1.2)
+alongside spare x86_64 PCs. Install either by preparing an SD card / USB SSD / NVMe on a
+host Mac or Linux computer (`stick/build-pi.sh` + `stick/flash.sh`) or directly on a
+running 64-bit Raspberry Pi so it installs automatically at reboot (`sudo stick/pi-install.sh`).
+
+### On a box you already have
+
+**raspberry-pi-runtime: arm64 tools, zram/swap, watchdog, and doctor Pi health checks**
+- Why: earlier releases only targeted amd64 PCs and lacked arm64 tool URLs, non-LVM zram/swap
+  storage, Raspberry Pi hardware watchdog (`bcm2835_wdt`), and Pi under-voltage/thermal checks
+- Do: install the changed files under `stick/root/`, `stick/install-linux-user.sh`, and
+  `bin/t3os-doctor`, then run `sudo systemctl daemon-reload`
+- Restarts: nothing
+- Check: `t3os doctor --json | grep -q 'limits.pi-health'` exits 0
+
 ## v0.0.8
 
 A small release that uses less CPU and memory. Screenshots, the cleanup of agent screens and

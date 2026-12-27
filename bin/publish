@@ -20,17 +20,25 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 fail() { echo "publish: $*" >&2; exit 1; }
+no_layer=0
+if [[ ${1:-} == --no-layer ]]; then no_layer=1; fi
 out=stick/.cache/t3os.tar.gz
 layer=t3os-packages.squashfs
 git merge-base --is-ancestor HEAD origin/main || fail "HEAD is not on origin/main. Push it first"
 [[ -z $(git status --porcelain -uno) ]] || echo "publish: uncommitted changes are not in the tarball" >&2
-[[ -s stick/.cache/$layer ]] || fail "no stick/.cache/$layer. Build it with stick/layer.sh first"
-hash=$(cd stick/.cache && shasum -a 256 "$layer")
-# Git gives the added file the date of the commit, like all others. A newer file would
-# look like an edit to build.sh.
-printf '%s\n' "$hash" >stick/.cache/layer.sha256
-git archive --format=tar --prefix=t3os/stick/ --add-file=stick/.cache/layer.sha256 --prefix=t3os/ HEAD \
-  LICENSE README.md CHANGELOG.md UPDATING.md SECURITY.md CONTRIBUTING.md VERSION docs stick setup bin/t3os-doctor | gzip -9n >"$out"
+mkdir -p stick/.cache
+if ((no_layer)); then
+  git archive --format=tar --prefix=t3os/ HEAD \
+    LICENSE README.md CHANGELOG.md UPDATING.md SECURITY.md CONTRIBUTING.md VERSION docs stick setup bin/t3os-doctor | gzip -9n >"$out"
+else
+  [[ -s stick/.cache/$layer ]] || fail "no stick/.cache/$layer. Build it with stick/layer.sh first"
+  hash=$(cd stick/.cache && shasum -a 256 "$layer")
+  # Git gives the added file the date of the commit, like all others. A newer file would
+  # look like an edit to build.sh.
+  printf '%s\n' "$hash" >stick/.cache/layer.sha256
+  git archive --format=tar --prefix=t3os/stick/ --add-file=stick/.cache/layer.sha256 --prefix=t3os/ HEAD \
+    LICENSE README.md CHANGELOG.md UPDATING.md SECURITY.md CONTRIBUTING.md VERSION docs stick setup bin/t3os-doctor | gzip -9n >"$out"
+fi
 tar -xzOf "$out" t3os/VERSION | tee stick/.cache/VERSION
 grep -qx "commit=$(git rev-parse HEAD)" stick/.cache/VERSION || fail "the commit is not in VERSION. Check .gitattributes"
 (cd stick/.cache && shasum -a 256 t3os.tar.gz | tee t3os.tar.gz.sha256)
