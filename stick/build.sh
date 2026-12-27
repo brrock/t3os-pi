@@ -192,6 +192,7 @@ import os, shlex, sys
 allowed = {
     "T3OS_TARGET", "GITHUB_USER", "SSH_KEYS_FILE", "T3OS_USER", "T3OS_NAME", "T3OS_HOSTNAME",
     "T3OS_HOSTNAME_PREFIX", "T3OS_TIMEZONE", "T3OS_PASSWORD_HASH", "T3CODE_CHANNEL", "T3OS_DESKTOP",
+    "T3OS_ALLOW_PASSWORD_SSH", "T3OS_EXTRA_ROOT",
     "WIFI_SSID", "WIFI_PASS_FILE", "WIFI_PASS", "WIFI_COUNTRY", "PI_PCIE_GEN3", "PI_ENABLE_UART",
     "TS_AUTHKEY_FILE", "TS_AUTHKEY", "TS_TAGS", "T3OS_HOME", "EXTRA_CMDLINE",
     "T3OS_INSTALL_PING", "DO_NOT_TRACK", "T3OS_LAYER", "BASE_PI_IMG",
@@ -209,7 +210,7 @@ with open(sys.argv[1]) as f:
             sys.exit(f"build: expected a supported KEY=value on config line {line_no}")
         if key in os.environ:
             continue
-        if value and (key.endswith("_FILE") or key in ("T3OS_HOME", "BASE_PI_IMG") or key == "T3OS_LAYER" and value != "none"):
+        if value and (key.endswith("_FILE") or key in ("T3OS_HOME", "BASE_PI_IMG", "T3OS_EXTRA_ROOT") or key == "T3OS_LAYER" and value != "none"):
             if value.startswith(("~/", "$HOME/", "${HOME}/")):
                 value = os.environ["HOME"] + "/" + value.split("/", 1)[1]
             if not os.path.isabs(value):
@@ -268,6 +269,8 @@ pi_pcie_gen3=${PI_PCIE_GEN3:-0}
 [[ $pi_pcie_gen3 =~ ^(0|1)$ ]] || fail "PI_PCIE_GEN3 must be 0 or 1"
 pi_enable_uart=${PI_ENABLE_UART:-0}
 [[ $pi_enable_uart =~ ^(0|1)$ ]] || fail "PI_ENABLE_UART must be 0 or 1"
+allow_password_ssh=${T3OS_ALLOW_PASSWORD_SSH:-0}
+[[ $allow_password_ssh =~ ^(0|1)$ ]] || fail "T3OS_ALLOW_PASSWORD_SSH must be 0 or 1"
 # Either variable turns the ping off. An unclear value does too.
 ping=1
 [[ ${T3OS_INSTALL_PING:-1} == 1 ]] || ping=0
@@ -302,6 +305,10 @@ chmod 700 "$cache"
 rm -rf "$stage"
 mkdir -p "$stage/t3os/root/usr/local/share/t3os"
 cp -R "$here/root/." "$stage/t3os/root/"
+if [[ -n ${T3OS_EXTRA_ROOT:-} ]]; then
+  [[ -d $T3OS_EXTRA_ROOT ]] || fail "T3OS_EXTRA_ROOT: there is no directory $T3OS_EXTRA_ROOT"
+  cp -R "$T3OS_EXTRA_ROOT/." "$stage/t3os/root/"
+fi
 find "$stage/t3os/root" -name .DS_Store -exec rm -f {} +
 cp "$here/early.sh" "$here/late.sh" "$here/screen.sh" "$stage/t3os/"
 # First boot runs this for the dev tools.
@@ -361,6 +368,7 @@ cp "$keys/ssh_host_ed25519_key" "$keys/ssh_host_ed25519_key.pub" "$stage/t3os/"
   echo "T3OS_DESKTOP=$desktop_mode"
   echo "T3OS_INSTALL_PING=$ping"
   echo "T3OS_LOCK_PASSWORD=$([[ -n ${T3OS_PASSWORD_HASH:-} ]] && echo 0 || echo 1)"
+  echo "T3OS_ALLOW_PASSWORD_SSH=$allow_password_ssh"
   [[ -z $wifi_country ]] || echo "WIFI_COUNTRY=$wifi_country"
   [[ $target != pi ]] || echo "PI_PCIE_GEN3=$pi_pcie_gen3"
   [[ $target != pi ]] || echo "PI_ENABLE_UART=$pi_enable_uart"
@@ -435,10 +443,10 @@ if [[ $target == pi ]]; then
 
   printf 'instance-id: t3os-%s\n' "$build_id" >"$stage/pi-boot/meta-data"
 
-  python3 - "$user" "${T3OS_NAME:-$user}" "$zone" "${T3OS_PASSWORD_HASH:-}" "$stage/t3os/authorized_keys" \
+  python3 - "$user" "${T3OS_NAME:-$user}" "$zone" "${T3OS_PASSWORD_HASH:-}" "$stage/t3os/authorized_keys" "$allow_password_ssh" \
     >"$stage/pi-boot/user-data" <<'PY'
 import json, sys
-user, name, zone, pw_hash, keys_path = sys.argv[1:]
+user, name, zone, pw_hash, keys_path, allow_pw_ssh = sys.argv[1:]
 escapes = {n: f"\\u{n:04x}" for n in (*range(0x7f, 0xa0), 0xfffe, 0xffff)}
 q = lambda s: json.dumps(s, ensure_ascii=False).translate(escapes)
 keys = [line.strip() for line in open(keys_path) if line.strip()]
@@ -447,7 +455,7 @@ lines = [
     "hostname: t3os",
     "manage_etc_hosts: true",
     f"timezone: {q(zone)}",
-    "ssh_pwauth: false",
+    f"ssh_pwauth: {'true' if pw_hash and allow_pw_ssh == '1' else 'false'}",
     "disable_root: true",
     "growpart:",
     "  mode: auto",

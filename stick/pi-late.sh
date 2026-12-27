@@ -57,6 +57,9 @@ fi
 rm -f /etc/ssh/ssh_host_*
 install -m 600 "$src/ssh_host_ed25519_key" /etc/ssh/ssh_host_ed25519_key
 install -m 644 "$src/ssh_host_ed25519_key.pub" /etc/ssh/ssh_host_ed25519_key.pub
+if [ "${T3OS_ALLOW_PASSWORD_SSH:-0}" = 1 ] && [ -f /etc/ssh/sshd_config.d/00-t3os.conf ]; then
+  sed -i 's/^PasswordAuthentication no$/PasswordAuthentication yes/; s/^KbdInteractiveAuthentication no$/KbdInteractiveAuthentication yes/' /etc/ssh/sshd_config.d/00-t3os.conf
+fi
 systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || true
 
 # Configure Ethernet and Wi-Fi via netplan (Ubuntu arm64+raspi).
@@ -110,6 +113,9 @@ fi
 systemctl daemon-reload
 systemctl enable t3os-firstboot.service t3os-wifi.service hw-watchdog-load.service \
   net-watchdog.timer chrony-wait.service cpu-performance.service t3os-kernel-check.service t3os-firewall.service
+if [ -f /etc/systemd/system/pi-status.service ]; then
+  systemctl enable --now pi-status.service || true
+fi
 systemctl mask sleep.target suspend.target hibernate.target \
   hybrid-sleep.target suspend-then-hibernate.target tmp.mount
 systemctl start t3os-firewall.service || true
