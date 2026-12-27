@@ -12,11 +12,78 @@ apt=(apt-get -y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef
   -o Dpkg::Options::=--force-confold)
 # shellcheck source=stick/root/usr/local/lib/t3os/packages.sh
 . /usr/local/lib/t3os/packages.sh
-"${apt[@]}" install "${screen_packages[@]}"
-# GPU access (/dev/dri) for the agent screen and the apps on it, and KVM for
-# Android emulators and VMs. T3 Code sees new groups after a reboot.
 . /etc/t3os/settings 2>/dev/null || true
-usermod -aG render,video,kvm "${T3OS_USER:-${SUDO_USER:-$(id -un 1000)}}"
+user=${T3OS_USER:-${SUDO_USER:-$(id -un 1000)}}
+
+# Claude Code loads the manifest as managed memory. Codex has no file for
+# that, so its managed config gets a copy, with the same shell hook as
+# /etc/claude-code/managed-settings.json (and no shell snapshot, which would
+# undo the hook). Run this again after editing it.
+write_agent_manifests() {
+  mkdir -p /etc/claude-code /etc/codex
+  ln -sfn /etc/t3os/AGENTS.md /etc/claude-code/CLAUDE.md
+  python3 - <<'PY'
+import json
+manifest = open("/etc/t3os/AGENTS.md").read()
+open("/etc/codex/managed_config.toml", "w").write(
+    "# Written by t3os-desktop-setup from /etc/t3os/AGENTS.md. Applies to every\n"
+    "# Codex session on this box, on top of ~/.codex/config.toml.\n"
+    f"developer_instructions = {json.dumps(manifest)}\n\n"
+    "# A snapshot can restore the initial DISPLAY after BASH_ENV runs.\n"
+    "[features]\nshell_snapshot = false\n\n"
+    "[shell_environment_policy.set]\n"
+    'BASH_ENV = "/usr/local/lib/t3os/agent-shell.sh"\nT3OS_AGENT = "codex"\n')
+PY
+}
+
+# On low-RAM Raspberry Pis (< 1.8 GB RAM: Pi 3+, Zero 2 W, Pi 4 1GB), keep the
+# system headless unless T3OS_DESKTOP=1 was explicitly requested. Always install
+# the agent manifests so Claude Code and Codex still know about the box.
+desktop_mode=${T3OS_DESKTOP:-auto}
+if [[ $desktop_mode == auto && ( ${T3OS_TARGET:-} == pi || -r /proc/device-tree/model ) ]] &&
+  grep -qi 'raspberry pi' /proc/device-tree/model 2>/dev/null; then
+  ram_mib=$(awk '/^MemTotal/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null || echo 4096)
+  if ((ram_mib < 1800)); then desktop_mode=0; fi
+fi
+if [[ $desktop_mode == 0 ]]; then
+  write_agent_manifests
+  echo "t3os-desktop-setup: headless mode (T3OS_DESKTOP=0 or low-RAM Raspberry Pi); skipped Xvnc and browser"
+  exit 0
+fi
+
+"${apt[@]}" install "${screen_packages[@]}"
+# GPU access (/dev/dri) for the agent screen and the apps on it, KVM for
+# Android emulators and VMs, and Pi hardware groups when present. T3 Code sees
+# new groups after a reboot.
+if command -v getent >/dev/null 2>&1; then
+  groups=()
+  for g in render video kvm gpio i2c spi dialout; do
+    getent group "$g" >/dev/null 2>&1 && groups+=("$g")
+  done
+  if ((${#groups[@]})); then
+    usermod -aG "$(IFS=,; echo "${groups[*]}")" "$user"
+  fi
+else
+  usermod -aG render,video,kvm "$user"
+fi
+# Scale per-screen memory limits on smaller-RAM boxes (such as 2-8 GB Raspberry Pis).
+if [[ -r /proc/meminfo && -d /etc/systemd/user/t3os-space-.slice.d ]]; then
+  ram_mib=$(awk '/^MemTotal/ { print int($2 / 1024) }' /proc/meminfo)
+  if ((ram_mib < 10000)); then
+    if ((ram_mib >= 7000)); then space_mem=4G; space_swap=1G
+    elif ((ram_mib >= 3500)); then space_mem=2G; space_swap=1G
+    elif ((ram_mib >= 1800)); then space_mem=1G; space_swap=1G
+    else space_mem=512M; space_swap=512M
+    fi
+    cat >/etc/systemd/user/t3os-space-.slice.d/90-limit.conf <<EOF
+# Each agent screen (t3os-space-N.slice) and everything started in it.
+# Scaled by t3os-desktop-setup for ${ram_mib} MiB RAM.
+[Slice]
+MemoryMax=${space_mem}
+MemorySwapMax=${space_swap}
+EOF
+  fi
+fi
 "${apt[@]}" install "${electron_packages[@]}"
 # Installing Ubuntu's Rust removes rustup, so keep the Rust that is there.
 command -v cargo >/dev/null || "${apt[@]}" install "${rust_packages[@]}"
@@ -35,24 +102,7 @@ sed -e 's|<name>Clearlooks</name>|<name>t3os</name>|' -e 's|<titleLayout>.*</tit
   /etc/xdg/openbox/rc.xml >/etc/xdg/t3os/openbox-rc.xml
 # Dark apps, see 90_t3os.gschema.override and /etc/gtk-3.0/settings.ini.
 "$(command -v glib-compile-schemas || ls /usr/lib/*/glib-2.0/glib-compile-schemas)" /usr/share/glib-2.0/schemas
-# Claude Code loads the manifest as managed memory. Codex has no file for
-# that, so its managed config gets a copy, with the same shell hook as
-# /etc/claude-code/managed-settings.json (and no shell snapshot, which would
-# undo the hook). Run this again after editing it.
-mkdir -p /etc/claude-code /etc/codex
-ln -sfn /etc/t3os/AGENTS.md /etc/claude-code/CLAUDE.md
-python3 - <<'PY'
-import json
-manifest = open("/etc/t3os/AGENTS.md").read()
-open("/etc/codex/managed_config.toml", "w").write(
-    "# Written by t3os-desktop-setup from /etc/t3os/AGENTS.md. Applies to every\n"
-    "# Codex session on this box, on top of ~/.codex/config.toml.\n"
-    f"developer_instructions = {json.dumps(manifest)}\n\n"
-    "# A snapshot can restore the initial DISPLAY after BASH_ENV runs.\n"
-    "[features]\nshell_snapshot = false\n\n"
-    "[shell_environment_policy.set]\n"
-    'BASH_ENV = "/usr/local/lib/t3os/agent-shell.sh"\nT3OS_AGENT = "codex"\n')
-PY
+write_agent_manifests
 # Only the window manager and panel need the shared display. Remove the
 # defaults from earlier T3OS installs. Leave custom displays alone.
 legacy=/etc/environment.d/90-t3os-display.conf
@@ -71,7 +121,17 @@ fi
 # Last, so a network that blocks Google still gets everything else.
 # /usr/local/bin/google-chrome is ours and is there before Chrome, so look for Chrome itself.
 if ! command -v google-chrome-stable >/dev/null; then
-  curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-  "${apt[@]}" install /tmp/chrome.deb
-  rm -f /tmp/chrome.deb
+  deb_arch=$(dpkg --print-architecture 2>/dev/null || true)
+  if [[ -z $deb_arch ]]; then
+    case "$(uname -m)" in aarch64 | arm64) deb_arch=arm64 ;; *) deb_arch=amd64 ;; esac
+  fi
+  if curl -fsSL -o /tmp/chrome.deb "https://dl.google.com/linux/direct/google-chrome-stable_current_${deb_arch}.deb"; then
+    "${apt[@]}" install /tmp/chrome.deb
+    rm -f /tmp/chrome.deb
+  elif [[ $deb_arch == arm64 ]]; then
+    # Fallback to distro Chromium on arm64 (e.g. Raspberry Pi OS) if Google Chrome deb is unavailable.
+    "${apt[@]}" install chromium || "${apt[@]}" install chromium-browser || true
+  else
+    exit 1
+  fi
 fi

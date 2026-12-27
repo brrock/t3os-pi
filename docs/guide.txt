@@ -5,3 +5,4 @@ catches  README.md#known-catches         Known problems with hardware, the kerne
 box      stick/root/etc/t3os/AGENTS.md   The newest notes for agents. The PC can have an older version of them
 update   UPDATING.md                     How to bring this PC to a newer release
 firewall docs/security.md#the-firewall   Who can reach a port on this PC, how to open one, and how to turn the firewall on or off
+pi       docs/raspberry-pi.md            Raspberry Pi models, host SD card vs on-Pi reboot install, and hardware tips

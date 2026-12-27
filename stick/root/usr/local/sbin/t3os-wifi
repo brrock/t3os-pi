@@ -8,12 +8,23 @@ set -eu
 udevadm settle -t 20 || true
 wifi=$(ls /sys/class/net | grep '^wl' | head -n 1 || true)
 [ -n "$wifi" ] || exit 0
-# Some laptops start with Wi-Fi soft-blocked (rfkill), and then it never connects. At every
-# boot, so before the check for changes below.
+# Some laptops and Raspberry Pis start with Wi-Fi soft-blocked (rfkill), and then it
+# never connects. At every boot, so before the check for changes below.
 for radio in /sys/class/rfkill/*; do
   [ "$(cat "$radio/type" 2>/dev/null)" != wlan ] || echo 0 >"$radio/soft" || true
 done
-new=$(printf 'network:\n  version: 2\n  wifis:\n    %s:\n      dhcp4: true\n      optional: true\n' "$wifi"
+# Apply Wi-Fi regulatory domain (needed for 5 GHz channels on Raspberry Pi) when configured.
+WIFI_COUNTRY=
+if [ -r /etc/t3os/settings ]; then
+  WIFI_COUNTRY=$(sed -n 's/^WIFI_COUNTRY=\([A-Z][A-Z]\)$/\1/p' /etc/t3os/settings | head -n 1)
+fi
+if [ -n "$WIFI_COUNTRY" ] && command -v iw >/dev/null 2>&1; then
+  iw reg set "$WIFI_COUNTRY" 2>/dev/null || true
+fi
+command -v netplan >/dev/null 2>&1 || exit 0
+reg_line=
+[ -z "$WIFI_COUNTRY" ] || reg_line=$(printf '      regulatory-domain: "%s"\n' "$WIFI_COUNTRY")
+new=$(printf 'network:\n  version: 2\n  wifis:\n    %s:\n      dhcp4: true\n      optional: true\n%s' "$wifi" "$reg_line"
   cat /etc/t3os/wifi.yaml)
 file=/etc/netplan/61-t3os-wifi.yaml
 [ "$(cat "$file" 2>/dev/null)" = "$new" ] && exit 0

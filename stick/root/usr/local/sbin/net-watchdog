@@ -19,7 +19,14 @@ n=$(($(cat "$count_file" 2>/dev/null || echo 0) + 1))
 echo "$n" >"$count_file"
 logger -t net-watchdog "network check failed ($n)"
 # Repeat the repairs during a long outage.
+apply_net() {
+  if command -v netplan >/dev/null 2>&1; then
+    netplan apply
+  elif command -v nmcli >/dev/null 2>&1; then
+    nmcli networking off && sleep 2 && nmcli networking on
+  fi
+}
 case $((n % 8)) in
-  2 | 6) netplan apply ;;
-  4) netplan apply && restart_tailscale ;;
+  2 | 6) apply_net ;;
+  4) apply_net && restart_tailscale ;;
 esac

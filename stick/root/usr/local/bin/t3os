@@ -226,12 +226,33 @@ def first_line(path: str, pattern: str = "(.*)") -> str:
     return " ".join(match.group(1).split()) if match else ""
 
 
-def hardware() -> str:
-    """Brand and model, such as `GMKtec NucBox K8 Plus`. Nothing that is unique to one PC."""
-    dmi = "/sys/class/dmi/id/"
-    vendor, model = first_line(dmi + "sys_vendor"), first_line(dmi + "product_name")
+def hardware(dmi_dir: str = "/sys/class/dmi/id/", dt_model: str = "/proc/device-tree/model") -> str:
+    """Brand and model, such as `GMKtec NucBox K8 Plus` or `Raspberry Pi 5 Model B Rev 1.0`.
+    Nothing that is unique to one PC."""
+    vendor, model = first_line(dmi_dir + "sys_vendor"), first_line(dmi_dir + "product_name")
     name = model if model.lower().startswith(vendor.lower()) else f"{vendor} {model}"
+    if not name.strip():
+        name = first_line(dt_model).replace("\x00", "")
     return re.sub(r"^[^A-Za-z0-9]+|[^A-Za-z0-9 ._()+,-]", "", name).strip()[:80] or "unknown"
+
+
+ARM_CPU_PARTS = {
+    "0xd03": "ARM Cortex-A53",
+    "0xd07": "ARM Cortex-A57",
+    "0xd08": "ARM Cortex-A72",
+    "0xd0b": "ARM Cortex-A76",
+    "0xd41": "ARM Cortex-A78",
+}
+
+
+def cpu_name(cpuinfo: str = "/proc/cpuinfo") -> str:
+    name = first_line(cpuinfo, r"^model name\s*:(.*)$")
+    if name:
+        return name
+    part = first_line(cpuinfo, r"^CPU part\s*:(.*)$").lower()
+    if part in ARM_CPU_PARTS:
+        return ARM_CPU_PARTS[part]
+    return first_line(cpuinfo, r"^Hardware\s*:(.*)$") or os.uname().machine
 
 
 def test_note() -> str:
@@ -281,9 +302,10 @@ def info(_: argparse.Namespace) -> None:
         print("Waits since the last update: " + "; ".join(map(str, pending)))
     if broken:
         print(f"{broken} lines in {HISTORY} are not readable and were skipped.")
-    cpu = first_line("/proc/cpuinfo", r"^model name\s*:(.*)$")
-    memory = int(first_line("/proc/meminfo", r"^MemTotal:\s*(\d+)") or 0) / 1e6
-    print(f"PC: {hardware()}, {cpu}, {os.cpu_count()} threads, {memory:.0f} GB RAM, Linux {os.uname().release}")
+    cpu = cpu_name()
+    mem_kb = int(first_line("/proc/meminfo", r"^MemTotal:\s*(\d+)") or 0)
+    memory = f"{mem_kb // 1024} MB" if 0 < mem_kb < 950_000 else f"{mem_kb / 1e6:.0f} GB"
+    print(f"PC: {hardware()}, {cpu}, {os.cpu_count()} threads, {memory} RAM, Linux {os.uname().release}")
     drafts = [d for d in read_drafts() if not d.get("sent")]
     if drafts:
         print(f"Feedback drafts that wait for a yes or no from your user: {len(drafts)}. See: t3os feedback list")

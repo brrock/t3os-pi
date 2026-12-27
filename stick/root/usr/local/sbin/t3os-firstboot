@@ -91,7 +91,8 @@ check_clock() {
 # Any HTTPS answer will do, also an error page. Some networks block Tailscale.
 online() {
   until curl -sS -o /dev/null --max-time 10 https://pkgs.tailscale.com ||
-    curl -sS -o /dev/null --max-time 10 https://archive.ubuntu.com; do
+    curl -sS -o /dev/null --max-time 10 https://archive.ubuntu.com ||
+    curl -sS -o /dev/null --max-time 10 https://ports.ubuntu.com; do
     if ls /sys/class/net | grep -qE '^(e|wl)'; then
       status "waiting for internet (Wi-Fi or Ethernet)"
     else
@@ -129,13 +130,17 @@ tailscale_join() {
 # After an install with the package layer (stick/layer.sh), most of this is there already, and
 # apt gets only what is newer.
 packages() {
-  "${apt[@]}" purge --auto-remove "${unwanted_packages[@]}"
-  update-grub
+  "${apt[@]}" purge --auto-remove "${unwanted_packages[@]}" || true
+  if command -v update-grub >/dev/null 2>&1; then update-grub; fi
   add_github_source
   "${apt[@]}" update
   "${apt[@]}" full-upgrade
   "${apt[@]}" install "${base_packages[@]}"
-  "${apt[@]}" install "$kernel_package"
+  if [[ -n ${kernel_package:-} ]]; then "${apt[@]}" install "$kernel_package"; fi
+  if [[ ${T3OS_TARGET:-} == pi ]] || grep -qi 'raspberry pi' /proc/device-tree/model 2>/dev/null; then
+    "${apt[@]}" install systemd-zram-generator || true
+    "${apt[@]}" install raspi-utils || true
+  fi
   ln -sf /usr/bin/fdfind /usr/local/bin/fd
 }
 
@@ -183,12 +188,33 @@ try_tool_install() {
   as_user "$1" || echo "t3os: $2 failed"
 }
 
+# On low-RAM Raspberry Pis (< 1.8 GB RAM: Pi 3+, Zero 2 W, Pi 4 1GB), skip the
+# heavy browser/desktop stack by default unless T3OS_DESKTOP=1 was requested.
+skip_browser_install() {
+  local mode=${T3OS_DESKTOP:-auto} ram_mib
+  [[ $mode == 0 ]] && return 0
+  [[ $mode == 1 ]] && return 1
+  if [[ ${T3OS_TARGET:-} == pi ]] || grep -qi 'raspberry pi' /proc/device-tree/model 2>/dev/null; then
+    ram_mib=$(awk '/^MemTotal/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null || echo 4096)
+    ((ram_mib < 1800)) && return 0
+  fi
+  return 1
+}
+
 tools() {
   # Get Node and npx before an optional GitHub release can stop the tool list.
   try_tool_install 'command -v vp >/dev/null || curl -fsSL https://vite.plus | bash' 'Vite+'
   try_tool_install 'command -v uv >/dev/null || curl -fsSL https://astral.sh/uv/install.sh | UV_NO_MODIFY_PATH=1 sh' 'uv'
-  try_tool_install 'bash /usr/local/share/t3os/install-linux-user.sh' 'user tools'
-  one_apt try_tool_install 'npx -y playwright@latest install-deps chromium' 'Playwright dependencies'
+  if skip_browser_install; then
+    try_tool_install 'T3OS_SKIP_BROWSER=1 bash /usr/local/share/t3os/install-linux-user.sh' 'user tools'
+  else
+    try_tool_install 'bash /usr/local/share/t3os/install-linux-user.sh' 'user tools'
+    if [[ $(uname -m 2>/dev/null || true) == aarch64 ]]; then
+      one_apt try_tool_install 'npx -y playwright@latest install-deps chromium || PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-arm64 npx -y playwright@latest install-deps chromium' 'Playwright dependencies'
+    else
+      one_apt try_tool_install 'npx -y playwright@latest install-deps chromium' 'Playwright dependencies'
+    fi
+  fi
 }
 
 # The agent screen: Xvnc on :99, Chrome, and the desktop MCP server.

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Writes the t3os ISO to a USB disk and checks every byte. Erases the whole
-# disk. It refuses any disk that is not external USB, and it asks before it
-# erases. A USB backup disk is also an external USB disk, so read the question.
+# Writes the t3os ISO (PC) or disk image (Raspberry Pi) to a USB drive or SD card
+# and checks every byte. Erases the whole disk. It refuses internal system disks,
+# and it asks before it erases. A USB backup disk is also an external USB disk,
+# so read the question.
 #   stick/flash.sh disk14     macOS (a whole disk from `diskutil list external`)
-#   stick/flash.sh sdb        Linux (a whole disk from `lsblk`)
+#   stick/flash.sh sdb        Linux USB drive / USB SSD / USB SD reader (`lsblk`)
+#   stick/flash.sh mmcblk0    Linux SD card slot (`lsblk`, SD cards only)
 #   stick/flash.sh sdb 'SanDisk Ultra 28.6G'
 #                             no question, but the disk must still be that one.
 #                             For an agent, after the user said yes to that disk.
@@ -14,17 +16,30 @@
 # can follow it.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-isos=("$here"/.cache/t3os-*.iso) # build.sh keeps only the newest
-iso=${ISO:-${isos[0]}}
+if [[ -n ${IMAGE:-${ISO:-}} ]]; then
+  iso=${IMAGE:-$ISO}
+else
+  # Pick the newest built image (.img for Raspberry Pi or .iso for PC).
+  iso=''
+  newest=0
+  for f in "$here"/.cache/t3os-*.img "$here"/.cache/t3os-*.iso; do
+    [[ -f $f ]] || continue
+    mtime=$(stat -f %m "$f" 2>/dev/null || stat -c %Y "$f" 2>/dev/null || echo 0)
+    if [[ -z $iso ]] || ((mtime >= newest)); then
+      iso=$f
+      newest=$mtime
+    fi
+  done
+fi
 status=$here/.cache/flash.status
-disk=${1:?usage: flash.sh diskN (macOS) or sdX (Linux)}
+disk=${1:?usage: flash.sh diskN (macOS) or sdX/mmcblkN (Linux)}
 mkdir -p "$here/.cache"
 echo "started $disk $(date +%T)" >"$status"
 trap 'echo "failed: line $LINENO, exit $?" >"$status"' ERR
 # The file comes first: a closed terminal cannot show the message.
 fail() { echo "failed: $*" >"$status"; echo "$*" >&2; exit 1; }
 trap 'fail "stopped before it finished"' INT TERM HUP
-[[ -s $iso ]] || fail "no ISO at $iso; run stick/build.sh first"
+[[ -n $iso && -s $iso ]] || fail "no image at ${iso:-$here/.cache/t3os-*.iso}; run stick/build.sh or stick/build-pi.sh first"
 # Disk names move when a drive is plugged in again, so compare what the disk is.
 expected=${2:-}
 confirm() { # <model and size>
@@ -83,8 +98,8 @@ identity() {
 if [[ $(uname -s) == Darwin ]]; then
   [[ $disk =~ ^disk[0-9]+$ ]] || fail "give a whole disk like disk14"
   info=$(diskutil info "$disk")
-  grep -Eq 'Device Location: +External' <<<"$info" || fail "$disk is not external"
-  grep -Eq 'Protocol: +USB' <<<"$info" || fail "$disk is not USB"
+  grep -Eq '(Device Location: +External|Removable Media: +Removable)' <<<"$info" || fail "$disk is not external or removable"
+  grep -Eq 'Protocol: +(USB|Secure Digital)' <<<"$info" || fail "$disk is not USB or SD"
   before=$(identity)
   diskutil list "$disk"
   size=$(stat -f %z "$iso")
@@ -103,11 +118,15 @@ if [[ $(uname -s) == Darwin ]]; then
     dd if="$1" bs=4m status=progress | cmp -n "$3" - "/dev/$2"' bash "$iso" "$disk" "$size" 2>&1 | progress "$size" || fail "$broken"
   diskutil eject "/dev/$disk" || true # the drive is already written and checked
 else
-  [[ $disk =~ ^[a-z]+$ && -b /dev/$disk ]] || fail "give a whole disk like sdb"
+  [[ $disk =~ ^([a-z]+|mmcblk[0-9]+)$ && -b /dev/$disk ]] || fail "give a whole disk like sdb or mmcblk0"
   dev=/dev/$disk
   before=$(identity)
   read -r tran kind _ <<<"$before"
-  [[ $tran == usb && $kind == disk ]] || fail "$dev is not a USB disk"
+  if [[ $disk == mmcblk* ]]; then
+    [[ $kind == disk && $(cat "/sys/block/$disk/device/type" 2>/dev/null) == SD ]] || fail "$dev is not an SD card"
+  else
+    [[ $tran == usb && $kind == disk ]] || fail "$dev is not a USB disk"
+  fi
   lsblk -o NAME,SIZE,LABEL,MOUNTPOINTS "$dev"
   size=$(stat -c %s "$iso")
   fits "$(lsblk -bdno SIZE "$dev")"

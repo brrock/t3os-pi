@@ -86,14 +86,12 @@ and the settings that agents need. It is not a new Linux distribution.
 
 ## What you need
 
-- A spare PC with a 64-bit Intel or AMD processor, 8 GB of RAM and 128 GB of disk.
-  256 GB or more is better.
-- A USB drive of 8 GB or more. It gets erased too.
-- A Mac or Linux computer with about 10 GB free, to make the stick. Windows may work
-  through WSL2, but nobody has tried it on a real PC.
+- **Spare PC:** a 64-bit Intel or AMD processor, 8 GB of RAM and 128 GB of disk (256 GB or more is better), plus an 8 GB+ USB drive.
+- **Or a 64-bit Raspberry Pi:** Pi 5, Pi 500, Pi 500+, CM5, Pi 4B, Pi 400, CM4/CM4S, Pi 3B, Pi 3B+, Pi 3A+, Zero 2 W, or Pi 2B v1.2, with a 16 GB+ microSD card, USB SSD, NVMe HAT, or eMMC. Prepare the card on a host Mac/Linux (`stick/build-pi.sh`) **or** stage directly on the Pi to install at reboot (`sudo stick/pi-install.sh`). See [Raspberry Pi support](docs/raspberry-pi.md).
+- A Mac or Linux computer with about 10 GB free (to build a PC USB stick or host-prepared Pi SD card). Windows may work through WSL2, but nobody has tried it on a real PC.
 - An Ethernet cable for the first start, if you can. Wi-Fi also works.
 - A Claude or ChatGPT account, or an API key
-- Optional: [Tailscale](https://tailscale.com), to reach the PC from anywhere
+- Optional: [Tailscale](https://tailscale.com), to reach the box from anywhere
 
 No spare PC yet? [Try it in a virtual machine](docs/setup-by-hand.md#try-it-in-a-virtual-machine).
 
@@ -109,9 +107,16 @@ an early tester, and several more installs have finished since then. 0.0.1 was i
 start took 10 minutes with no failed steps. Three more mini PCs (AMD Ryzen, Intel Core
 Ultra) and two servers run versions from before 0.0.1.
 
+**Raspberry Pi (64-bit ARM):** supported across Pi 5 / 500 / 500+ / CM5, Pi 4 / 400 / CM4,
+Pi 3 / 3+ / 3A+, Zero 2 W, and Pi 2B v1.2 — either prepared for an SD card / SSD on a host
+computer (`stick/build-pi.sh`) or staged directly on the Pi to install on reboot
+(`stick/pi-install.sh`). Boards with 512 MB–1 GB RAM default to headless CLI agents with
+compressed zram + swapfile (`T3OS_DESKTOP=1` forces the agent screen). See
+[Raspberry Pi support](docs/raspberry-pi.md).
+
 **Not tested:** laptops, older PCs, Intel Macs.
 
-**Does not work:** ARM processors.
+**Does not work:** 32-bit ARM boards (Raspberry Pi 1, Pi Zero / Zero W, Pi 2B v1.1).
 
 - **t3os updates only with your yes.** An agent tells you about a new release and
   [updates the PC](docs/daily-use.md#updates) if you agree. The disk layout stays.
@@ -320,6 +325,24 @@ virtual machine on 2026-12-20. Where no real hardware was tested, the text says 
 
 A `WARN` for `sandbox.harness` is normal. Claude Code and Codex ask for permission when you
 start them over SSH. In T3 Code you choose this for each thread. Look at all other lines.
+
+### Raspberry Pi 4 or 5 does not boot the flashed Ubuntu 26.04 image
+
+- **You see:** rainbow screen, solid red LED, or blinking green LED after flashing the SD card or SSD.
+- **Check:** Ubuntu 26.04 requires an up-to-date bootloader EEPROM on Pi 4 / Pi 400 / CM4 and Pi 5 / Pi 500 / CM5.
+- **Do:** update the bootloader EEPROM once using Raspberry Pi Imager (**Misc utility images → Bootloader**), or boot an existing OS and run `sudo rpi-eeprom-update -a && sudo reboot`. Then boot the t3os image again.
+
+### Raspberry Pi throttles or reboots under load (under-voltage)
+
+- **You see:** `t3os doctor` fails or warns on `limits.pi-health` with `under-voltage`, or the Pi restarts during builds.
+- **Check:** `vcgencmd get_throttled` prints anything other than `throttled=0x0`.
+- **Do:** replace the USB power adapter or cable with an official supply (5V/5A 27W USB-C PD for Pi 5 / 500 / 500+, 5V/3A 15W for Pi 4 / 400, 5V/2.5A for Pi 3+).
+
+### Raspberry Pi cannot see 5 GHz Wi-Fi networks
+
+- **You see:** the Pi only joins 2.4 GHz or fails to find a 5 GHz SSID.
+- **Check:** `iw reg get` shows `country 00`.
+- **Do:** set `WIFI_COUNTRY=US` (or your 2-letter ISO country code) in `build.env` before building, or add `WIFI_COUNTRY=US` to `/etc/t3os/settings` and run `sudo /usr/local/sbin/t3os-wifi`.
 
 ### Use Linux 7.0 instead of 7.3
 

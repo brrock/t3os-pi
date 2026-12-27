@@ -41,6 +41,7 @@ so run `T3OS_LAYER="$HOME/my layer" stick/build.sh` to use the same path.
 
 | Setting | Meaning | Default |
 |---|---|---|
+| `T3OS_TARGET` | `pc` (amd64 ISO) or `pi` (arm64 Raspberry Pi `.img`) | `pc` (`pi` in `build-pi.sh`) |
 | `SSH_KEYS_FILE` or `GITHUB_USER` | Who can log in: the public keys in this file, or those on github.com/`<user>.keys`. One of them is required. | |
 | `T3OS_USER` | Login name | This computer's user |
 | `T3OS_NAME` | Full name | `T3OS_USER` |
@@ -49,11 +50,14 @@ so run `T3OS_LAYER="$HOME/my layer" stick/build.sh` to use the same path.
 | `T3OS_TIMEZONE` | For example `Europe/Berlin` | This computer's zone |
 | `T3OS_PASSWORD_HASH` | Password for the PC's own keyboard, from `openssl passwd -6`. The `openssl` of macOS cannot make it, the one from Homebrew can | Locked |
 | `T3CODE_CHANNEL` | `stable` or `nightly`. You cannot go back from nightly until stable has caught up | `stable` |
+| `T3OS_DESKTOP` | `auto` (enabled on PC and >= 2 GB Pi; headless on 512 MB / 1 GB Pi), `1` (force desktop), or `0` (headless) | `auto` |
 | `WIFI_SSID`, `WIFI_PASS_FILE` | Wi-Fi with a normal password (WPA personal) | Ethernet only |
+| `WIFI_COUNTRY` | 2-letter ISO Wi-Fi regulatory domain (e.g. `US`, `GB`, `DE`), recommended for 5 GHz on Raspberry Pi | Unset |
+| `PI_PCIE_GEN3`, `PI_ENABLE_UART` | Raspberry Pi `config.txt` options (`1` to enable PCIe Gen 3 on Pi 5/CM5 or serial UART) | `0` |
 | `TS_AUTHKEY_FILE`, `TS_TAGS` | Tailscale auth key, or an OAuth client secret with its tags | Not joined |
 | `T3OS_INSTALL_PING` | `0` turns off the [anonymous ping](../docs/security.md#what-t3os-sends) after the install. `DO_NOT_TRACK=1` does too | `1` |
 | `T3OS_HOME` | Folder for the SSH host key and `known_hosts` | `~/.config/t3os` |
-| `T3OS_LAYER` | A [package layer](#package-layer) that you built, or `none` | The one of the release |
+| `T3OS_LAYER` | A [package layer](#package-layer) that you built, or `none` (PC only) | The one of the release |
 
 ## What it installs
 
@@ -243,7 +247,10 @@ tests need no VM: `python3 -m unittest discover tests`.
 
 | File | Runs | Does |
 |---|---|---|
-| `build.sh` | your computer | Builds the ISO. `build.sh fetch` only downloads Ubuntu and the package layer |
+| `build.sh` | your computer | Builds the PC ISO (or Pi `.img` with `T3OS_TARGET=pi`). `build.sh fetch` only downloads Ubuntu (and the package layer) |
+| `build-pi.sh` | your computer (or Pi) | Convenience wrapper for `T3OS_TARGET=pi build.sh`: builds a flashable Raspberry Pi `.img` (Pi 3/3+/Zero 2 W, Pi 4/400/CM4, Pi 5/500/500+/CM5) |
+| `pi-install.sh` | Raspberry Pi | Stages t3os directly on a running 64-bit Raspberry Pi so it installs cleanly at the next reboot (`--reboot` to reboot immediately) |
+| `pi-late.sh` | Raspberry Pi (first boot) | Called by cloud-init on a flashed Pi image to unpack `root/`, configure `config.txt`, scrub FAT32 secrets, and start `t3os-firstboot` |
 | `layer.sh` | Linux, for a release | Builds the [package layer](#package-layer) |
 | `secret.sh` | your computer, in a terminal | Asks for a password or key and saves it for the build |
 | `flash.sh` | your computer, in a terminal | Shows the USB drive, asks, then writes and checks it, with live progress in the terminal and `.cache/flash.status` |

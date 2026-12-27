@@ -636,3 +636,24 @@ tell the user that.
    address on the box's screen and check `/etc/t3os/build-id` and `/etc/issue`
    over SSH instead of running `wait.sh`.
 6. Delete the ISO from Downloads. It holds the same secrets as the drive.
+
+## Raspberry Pi
+
+Supports all 64-bit Raspberry Pi models: Pi 5, Pi 500, Pi 500+, CM5, Pi 4B, Pi 400,
+CM4/CM4S, Pi 3B, Pi 3B+, Pi 3A+, Zero 2 W, and Pi 2B v1.2. Choose whichever path fits
+the user's setup (see [docs/raspberry-pi.md](../docs/raspberry-pi.md)):
+
+- **Path A — Prepare an SD card / USB SSD / NVMe on this setup machine:**
+  1. Ensure `mtools` is installed (`brew install mtools` on macOS, `sudo apt install mtools` on Linux).
+  2. Start the background download with `~/t3os/stick/build-pi.sh fetch` (1.4 GB Ubuntu 26.04 arm64+raspi image).
+  3. Write `~/.config/t3os/build.env` as in section 5, adding `T3OS_TARGET=pi` and `WIFI_COUNTRY=<2-letter code>` if Wi-Fi is used (plus `T3OS_DESKTOP=0` or `1` if overriding `auto`, `PI_PCIE_GEN3=1` if requested).
+  4. Build: `T3OS_CONFIG=~/.config/t3os/build.env ~/t3os/stick/build-pi.sh`.
+  5. Flash with `~/t3os/stick/flash.sh` (supports USB drives, USB SD readers, Mac built-in SDXC slots, Linux `mmcblk*` SD slots, and CM4/CM5 eMMC via `rpiboot`).
+  6. Have the user insert the SD card / SSD into the Pi and power on. Start `wait.sh` as in section 10, then finish sections 11–13 as usual.
+
+- **Path B — Stage directly on a running 64-bit Raspberry Pi (installs at reboot):**
+  1. Copy or clone `~/t3os` onto the Raspberry Pi (or run inside an SSH session on the Pi).
+  2. Run `stick/pi-install.sh --dry-run` to inspect the detected Pi model, RAM, OS, user, and SSH keys and include them in the plan.
+  3. After the user says "go", run `sudo stick/pi-install.sh` (with `T3OS_CONFIG=...` if needed, and `--reboot` to reboot immediately or `sudo reboot` when ready).
+  4. Follow first boot after reboot with `stick/wait.sh <user> <build-id> <name>`, then finish sections 11–13 as usual.
+  5. Note: on 512 MB / 1 GB Pis (Pi 3+, Zero 2 W, Pi 4 1GB), `T3OS_DESKTOP=auto` stays headless so CLI agents and zram/swap run reliably; skip `stick/desktop.sh` unless the user opted into `T3OS_DESKTOP=1`.

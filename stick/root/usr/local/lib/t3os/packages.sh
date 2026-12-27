@@ -17,7 +17,20 @@ base_packages=(git gh git-lfs curl wget jq ripgrep fd-find tmux btop
 # t3os-kernel.sources takes it from 26.10 (Linux 7.3), so the bundled kernel
 # and drivers such as the MT7902 Wi-Fi get updates. Image only: the
 # linux-generic metapackage wants 26.10 headers, which the pin keeps out.
+# On Raspberry Pi (arm64), Ubuntu ships linux-image-raspi with full Pi 3/4/5/400/500/CM/Zero 2 W
+# firmware and device trees; on Debian / Raspberry Pi OS, keep the distro's own Pi kernel.
 kernel_package=linux-image-generic-hwe-26.04-edge
+if [[ $(uname -m 2>/dev/null || true) == aarch64 ]] || [[ ${T3OS_TARGET:-} == pi ]]; then
+  if [[ ${T3OS_TARGET:-} == pi ]] || grep -qi 'raspberry pi' /proc/device-tree/model 2>/dev/null; then
+    if grep -qi '^ID=ubuntu' /etc/os-release 2>/dev/null; then
+      kernel_package=linux-image-raspi
+    else
+      kernel_package=""
+    fi
+  else
+    kernel_package=linux-image-generic
+  fi
+fi
 
 # The agent screen.
 screen_packages=(tigervnc-standalone-server tigervnc-tools tigervnc-viewer openbox tint2 feh xterm

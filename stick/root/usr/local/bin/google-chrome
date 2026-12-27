@@ -19,4 +19,9 @@ case "$screen $*" in
       set -- "--user-data-dir=$space/chrome" --no-first-run --no-default-browser-check --password-store=basic "$@"
     fi ;;
 esac
+if [ ! -x /usr/bin/google-chrome-stable ]; then
+  for browser in /usr/bin/chromium /usr/bin/chromium-browser; do
+    [ -x "$browser" ] && exec "$browser" "$@"
+  done
+fi
 exec /usr/bin/google-chrome-stable "$@"

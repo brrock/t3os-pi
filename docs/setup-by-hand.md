@@ -1,7 +1,10 @@
 # Set up by hand
 
 These are the steps that the setup agent does for you. You need a Mac or Linux
-computer, the PC, and a USB drive of 8 GB or more. Read
+computer, the PC, and a USB drive of 8 GB or more. Setting up a **Raspberry Pi**
+(Pi 3+, Zero 2 W, Pi 4, Pi 400, CM4, Pi 5, Pi 500, CM5) instead? See
+[Raspberry Pi support](raspberry-pi.md) for both the host SD-card image builder
+(`stick/build-pi.sh`) and the on-Pi reboot installer (`stick/pi-install.sh`). Read
 [Security](security.md) first.
 
 Run the commands on your own computer, in a terminal.

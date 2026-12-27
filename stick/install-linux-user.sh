@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The dev tools that Ubuntu lacks or ships too old. First boot runs this from
-# the ISO, after the apt packages. It installs what is missing into ~/.local/bin,
-# from static release binaries and each project's own installer. No sudo.
-# x86_64 only. Safe to run again. Claude Code and Codex have their own steps in
-# first boot.
+# the installer, after the apt packages. It installs what is missing into
+# ~/.local/bin, from static release binaries and each project's own installer.
+# No sudo. Supports x86_64 and aarch64 (arm64, including Raspberry Pi). Safe to
+# run again. Claude Code and Codex have their own steps in first boot.
 # No -e: one blocked website must not stop the other tools. The check at the end
 # lists what is missing.
 set -uo pipefail
@@ -16,10 +16,35 @@ log() { printf '\n==> %s\n' "$*"; }
 warn() { printf 'WARN: %s\n' "$*" >&2; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-if [[ "$(uname -s)" != "Linux" || "$(uname -m)" != "x86_64" ]]; then
-  printf 'This installer is for x86_64 Linux only.\n' >&2
+ARCH="$(uname -m)"
+if [[ "$(uname -s)" != "Linux" ]]; then
+  printf 'This installer is for Linux only.\n' >&2
   exit 1
 fi
+case "$ARCH" in
+  x86_64)
+    DEB_ARCH=amd64
+    RUST_MUSL=x86_64-unknown-linux-musl
+    RUST_GNU=x86_64-unknown-linux-gnu
+    DELTA_TARGET=x86_64-unknown-linux-musl
+    LAZYGIT_ARCH=x86_64
+    YTDLP_BIN=yt-dlp_linux
+    FFMPEG_BUILD=ffmpeg-master-latest-linux64-gpl
+    ;;
+  aarch64|arm64)
+    DEB_ARCH=arm64
+    RUST_MUSL=aarch64-unknown-linux-musl
+    RUST_GNU=aarch64-unknown-linux-gnu
+    DELTA_TARGET=aarch64-unknown-linux-gnu
+    LAZYGIT_ARCH=arm64
+    YTDLP_BIN=yt-dlp_linux_aarch64
+    FFMPEG_BUILD=ffmpeg-master-latest-linuxarm64-gpl
+    ;;
+  *)
+    printf 'Unsupported Linux architecture: %s (expected x86_64 or aarch64).\n' "$ARCH" >&2
+    exit 1
+    ;;
+esac
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -48,22 +73,22 @@ install_file() {
 
 if ! have jq; then
   log "Installing jq (needed to resolve GitHub releases)"
-  install_file jq "https://github.com/jqlang/jq/releases/latest/download/jq-linux-amd64"
+  install_file jq "https://github.com/jqlang/jq/releases/latest/download/jq-linux-${DEB_ARCH}"
 fi
 
 if ! have delta; then
   log "Installing git-delta"
   v="$(latest_tag dandavison/delta)"
   install_tarball delta \
-    "https://github.com/dandavison/delta/releases/download/${v}/delta-${v}-x86_64-unknown-linux-musl.tar.gz" \
-    "delta-${v}-x86_64-unknown-linux-musl/delta"
+    "https://github.com/dandavison/delta/releases/download/${v}/delta-${v}-${DELTA_TARGET}.tar.gz" \
+    "delta-${v}-${DELTA_TARGET}/delta"
 fi
 
 if ! have lazygit; then
   log "Installing lazygit"
   v="$(latest_tag jesseduffield/lazygit)"
   install_tarball lazygit \
-    "https://github.com/jesseduffield/lazygit/releases/download/${v}/lazygit_${v#v}_Linux_x86_64.tar.gz" \
+    "https://github.com/jesseduffield/lazygit/releases/download/${v}/lazygit_${v#v}_Linux_${LAZYGIT_ARCH}.tar.gz" \
     "lazygit"
 fi
 
@@ -71,23 +96,23 @@ if ! have fd; then
   log "Installing fd"
   v="$(latest_tag sharkdp/fd)"
   install_tarball fd \
-    "https://github.com/sharkdp/fd/releases/download/${v}/fd-${v}-x86_64-unknown-linux-musl.tar.gz" \
-    "fd-${v}-x86_64-unknown-linux-musl/fd"
+    "https://github.com/sharkdp/fd/releases/download/${v}/fd-${v}-${RUST_MUSL}.tar.gz" \
+    "fd-${v}-${RUST_MUSL}/fd"
 fi
 
 if ! have rg; then
   log "Installing ripgrep"
   v="$(latest_tag BurntSushi/ripgrep)"
   install_tarball rg \
-    "https://github.com/BurntSushi/ripgrep/releases/download/${v}/ripgrep-${v}-x86_64-unknown-linux-musl.tar.gz" \
-    "ripgrep-${v}-x86_64-unknown-linux-musl/rg"
+    "https://github.com/BurntSushi/ripgrep/releases/download/${v}/ripgrep-${v}-${RUST_MUSL}.tar.gz" \
+    "ripgrep-${v}-${RUST_MUSL}/rg"
 fi
 
 if ! have just; then
   log "Installing just"
   v="$(latest_tag casey/just)"
   install_tarball just \
-    "https://github.com/casey/just/releases/download/${v}/just-${v}-x86_64-unknown-linux-musl.tar.gz" \
+    "https://github.com/casey/just/releases/download/${v}/just-${v}-${RUST_MUSL}.tar.gz" \
     "just"
 fi
 
@@ -95,13 +120,13 @@ fi
 if ! have tokei; then
   log "Installing tokei"
   install_tarball tokei \
-    "https://github.com/XAMPPRocky/tokei/releases/download/v12.1.2/tokei-x86_64-unknown-linux-gnu.tar.gz" \
+    "https://github.com/XAMPPRocky/tokei/releases/download/v12.1.2/tokei-${RUST_GNU}.tar.gz" \
     "tokei"
 fi
 
 if ! have yt-dlp; then
   log "Installing yt-dlp"
-  install_file yt-dlp "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux"
+  install_file yt-dlp "https://github.com/yt-dlp/yt-dlp/releases/latest/download/${YTDLP_BIN}"
 fi
 
 if ! have cloc; then
@@ -115,24 +140,24 @@ if ! have ffmpeg; then
   dir="$TMP/ffmpeg"
   mkdir -p "$dir"
   curl -fsSL -o "$dir/pkg.tar.xz" \
-    "https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-linux64-gpl.tar.xz" &&
+    "https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/${FFMPEG_BUILD}.tar.xz" &&
     tar -xJf "$dir/pkg.tar.xz" -C "$dir" &&
-    install -m 0755 "$dir"/ffmpeg-master-latest-linux64-gpl/bin/{ffmpeg,ffprobe} "$BIN/"
+    install -m 0755 "$dir/${FFMPEG_BUILD}"/bin/{ffmpeg,ffprobe} "$BIN/"
 fi
 
 if ! have hyperfine; then
   log "Installing hyperfine"
   v="$(latest_tag sharkdp/hyperfine)"
   install_tarball hyperfine \
-    "https://github.com/sharkdp/hyperfine/releases/download/${v}/hyperfine-${v}-x86_64-unknown-linux-musl.tar.gz" \
-    "hyperfine-${v}-x86_64-unknown-linux-musl/hyperfine"
+    "https://github.com/sharkdp/hyperfine/releases/download/${v}/hyperfine-${v}-${RUST_MUSL}.tar.gz" \
+    "hyperfine-${v}-${RUST_MUSL}/hyperfine"
 fi
 
 # Go lives in ~/.local/go, with go and gofmt linked into ~/.local/bin.
 if ! have go; then
   log "Installing Go"
   v="$(curl -fsSL 'https://go.dev/VERSION?m=text' | head -1)"
-  curl -fsSL "https://go.dev/dl/${v}.linux-amd64.tar.gz" | tar -xz -C "$TMP" &&
+  curl -fsSL "https://go.dev/dl/${v}.linux-${DEB_ARCH}.tar.gz" | tar -xz -C "$TMP" &&
     rm -rf "$HOME/.local/go" && mv "$TMP/go" "$HOME/.local/go" &&
     ln -sf "$HOME/.local/go/bin/go" "$HOME/.local/go/bin/gofmt" "$BIN/"
 fi
@@ -180,23 +205,29 @@ if ! have opencode; then
   curl -fsSL https://opencode.ai/install | bash
 fi
 
-log "Installing Playwright Chromium (first boot installs its system libraries)"
-# Playwright gets Chromium from storage.googleapis.com and dials IPv6 first.
-# Some home networks route IPv6 but do not reach the internet, and Playwright
-# 1.63 aborts before its IPv4 fallback connects (microsoft/playwright#42769).
-# For some servers, Google answers IPv6 with 403 "not available in your
-# location". The preload hides IPv6 addresses from Playwright's lookups, so the
-# download uses IPv4.
-# --no-remove keeps browser revisions that other Playwright installs use.
-cat > "$TMP/pw-ipv4.cjs" <<'JS'
+playwright_chromium_ok=1
+if [[ "${T3OS_SKIP_BROWSER:-0}" == "1" ]]; then
+  log "Skipping Playwright Chromium (T3OS_SKIP_BROWSER=1)"
+else
+  log "Installing Playwright Chromium (first boot installs its system libraries)"
+  # Playwright gets Chromium from storage.googleapis.com and dials IPv6 first.
+  # Some home networks route IPv6 but do not reach the internet, and Playwright
+  # 1.63 aborts before its IPv4 fallback connects (microsoft/playwright#42769).
+  # For some servers, Google answers IPv6 with 403 "not available in your
+  # location". The preload hides IPv6 addresses from Playwright's lookups, so the
+  # download uses IPv4.
+  # --no-remove keeps browser revisions that other Playwright installs use.
+  cat > "$TMP/pw-ipv4.cjs" <<'JS'
 const dns = require('node:dns').promises;
 const lookup = dns.lookup;
 dns.lookup = (host, opts) => (opts?.family === 6 && opts.all ? Promise.resolve([]) : lookup(host, opts));
 JS
-playwright_chromium_ok=1
-if ! NODE_OPTIONS="${NODE_OPTIONS:-} --require $TMP/pw-ipv4.cjs" npx -y playwright@latest install --no-remove chromium; then
-  warn "Playwright Chromium download failed. Fallback: a distro chromium (/usr/bin/chromium) via executablePath."
-  playwright_chromium_ok=0
+  if ! NODE_OPTIONS="${NODE_OPTIONS:-} --require $TMP/pw-ipv4.cjs" npx -y playwright@latest install --no-remove chromium; then
+    if [[ "$DEB_ARCH" != "arm64" ]] || ! PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-arm64 NODE_OPTIONS="${NODE_OPTIONS:-} --require $TMP/pw-ipv4.cjs" npx -y playwright@latest install --no-remove chromium; then
+      warn "Playwright Chromium download failed. Fallback: a distro chromium (/usr/bin/chromium) via executablePath."
+      playwright_chromium_ok=0
+    fi
+  fi
 fi
 
 if ! have ccusage; then

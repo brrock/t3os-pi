@@ -46,9 +46,98 @@ mount_storage() {
   mountpoint -q "$target" || mount "$target"
 }
 
+# Non-LVM storage for Raspberry Pi (SD card, USB SSD, NVMe, eMMC): expand the
+# root partition if unallocated space remains, enable compressed zram swap
+# (critical on 512 MB - 4 GB Pis and reduces SD card wear), and create an
+# adaptive disk swapfile at lower priority than zram.
+pi_swap_gib() {
+  local ram_mib=$1 disk_gib=$2 target cap
+  if ((ram_mib <= 2048)); then
+    target=$((disk_gib >= 32 ? 4 : 2))
+  else
+    local ram_gib=$(((ram_mib + 1023) / 1024))
+    target=$((ram_gib > 4 ? ram_gib : 4))
+    ((target <= 16)) || target=16
+  fi
+  cap=$((disk_gib / 8))
+  ((cap >= 1)) || cap=$((disk_gib >= 8 ? 1 : 0))
+  ((target <= cap)) || target=$cap
+  echo "$target"
+}
+
+pi_setup_zram() {
+  local ram_mib=$1 zram_mib
+  # On <= 2 GB RAM boards (Pi 3+, Zero 2 W, Pi 4 1/2GB), allow up to 100% RAM
+  # in compressed zram (~3:1 ratio). On >= 4 GB boards, 50% capped at 4 GiB.
+  if ((ram_mib <= 2048)); then
+    zram_mib=$ram_mib
+  else
+    zram_mib=$((ram_mib / 2))
+    ((zram_mib <= 4096)) || zram_mib=4096
+  fi
+  mkdir -p /etc/systemd
+  cat >/etc/systemd/zram-generator.conf <<EOF
+[zram0]
+zram-size = ${zram_mib}
+compression-algorithm = zstd
+swap-priority = 100
+EOF
+  # Activate immediately during first boot before heavy package/tool installs.
+  if [[ ! -e /dev/zram0 ]] && modprobe zram 2>/dev/null; then
+    local dev
+    dev=$(zramctl --find --size "${zram_mib}M" --algorithm zstd 2>/dev/null ||
+      zramctl --find --size "${zram_mib}M" 2>/dev/null || true)
+    if [[ -n $dev ]]; then
+      mkswap -L zram "$dev" >/dev/null 2>&1 && swapon -p 100 "$dev" 2>/dev/null || true
+    fi
+  fi
+}
+
+pi_storage() {
+  local root_dev disk_dev part_num ram_mib disk_gib swap_gib
+  root_dev=$(findmnt -no SOURCE / || true)
+  # Ensure the root partition uses the full SD card / SSD / NVMe.
+  if [[ -n $root_dev ]] && command -v growpart >/dev/null 2>&1; then
+    disk_dev=$(lsblk -no PKNAME "$root_dev" 2>/dev/null | head -n 1 || true)
+    part_num=$(cat "/sys/class/block/${root_dev#/dev/}/partition" 2>/dev/null || true)
+    if [[ -n $disk_dev && -n $part_num ]]; then
+      growpart "/dev/$disk_dev" "$part_num" >/dev/null 2>&1 || true
+      resize2fs "$root_dev" >/dev/null 2>&1 || true
+    fi
+  fi
+
+  ram_mib=$(awk '/^MemTotal/ { print int($2 / 1024) }' /proc/meminfo)
+  disk_gib=$(df -BG --output=size / | awk 'NR==2 { gsub(/G/, ""); print int($1) }')
+
+  pi_setup_zram "$ram_mib"
+
+  swap_gib=$(pi_swap_gib "$ram_mib" "$disk_gib")
+  if ((swap_gib > 0)) && [[ ! -s /swap.img ]]; then
+    fallocate -l "${swap_gib}G" /swap.img 2>/dev/null ||
+      dd if=/dev/zero of=/swap.img bs=1M count="$((swap_gib * 1024))" status=none
+    chmod 600 /swap.img
+    mkswap -L swap /swap.img
+  fi
+  if [[ -s /swap.img ]]; then
+    grep -q '^/swap\.img ' /etc/fstab || echo '/swap.img none swap sw,pri=10 0 0' >>/etc/fstab
+  fi
+
+  # Reduce SD card write amplification on root ext4 if noatime is not set yet.
+  if [[ -f /etc/fstab ]] && awk '$2 == "/" && $3 == "ext4" && $4 !~ /noatime/ { found=1 } END { exit !found }' /etc/fstab; then
+    sed -i -E 's|^([^#[:space:]]+[[:space:]]+/[[:space:]]+ext4[[:space:]]+)([^[:space:]]+)|\1\2,noatime|' /etc/fstab
+  fi
+
+  systemctl daemon-reload
+  swapon -a || true
+}
+
 storage() {
   local vg home=/home/${user:?} d tmp uid
-  vg=$(lvs --noheadings -o vg_name "$(findmnt -no SOURCE /)" | tr -d ' ')
+  vg=$(lvs --noheadings -o vg_name "$(findmnt -no SOURCE /)" 2>/dev/null | tr -d ' ' || true)
+  if [[ -z $vg ]]; then
+    pi_storage
+    return 0
+  fi
   uid=$(id -u "$user")
   make_swap
   make_data_volumes
