@@ -203,7 +203,7 @@ def spawn(args: list[str]) -> str:
     the space's slice as a systemd unit; returns the unit name, or "" when the
     screen is shared."""
     if SHARED_DISPLAY:
-        subprocess.Popen(args, env={**os.environ, "DISPLAY": SHARED_DISPLAY}, start_new_session=True,
+        subprocess.Popen(args, env={**os.environ, "DISPLAY": SHARED_DISPLAY}, cwd=folder(), start_new_session=True,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return ""
     display()

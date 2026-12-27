@@ -259,6 +259,22 @@ class DesktopMcpTests(unittest.TestCase):
                 server.launch("xterm")
                 self.assertEqual(daemon.call_args.args[0]["cwd"], str(work))
 
+    @unittest.skipUnless(sys.platform == "linux", "needs /proc")
+    def test_shared_screen_launch_runs_in_the_project_folder_after_it_is_recreated(self):
+        server = load_server()
+        server.SHARED_DISPLAY = ":99"
+        self.addCleanup(os.chdir, os.getcwd())
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp).resolve() / "project"
+            project.mkdir()
+            os.chdir(project)
+            project.rmdir()
+            project.mkdir()
+            with mock.patch.object(server.subprocess, "Popen") as start:
+                server.launch("pnpm dev:desktop")
+            cwd = Path(start.call_args.kwargs["cwd"])
+            self.assertTrue(cwd.samefile(project))
+
     def test_function_keys_are_sent_by_keycode_because_xdotool_adds_alt_to_their_names(self):
         server = load_server()
         calls = []
