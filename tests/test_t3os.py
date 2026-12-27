@@ -585,10 +585,11 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(clean("unreachable 2001:db8:1::/48 dev lo\nFrom 2001::5: icmp_seq=1, [2001::5]:443, 2001:DB8::."),
                          "unreachable IP/48 dev lo\nFrom IP: icmp_seq=1, [IP]:443, IP.")
         self.assertEqual(clean("client[IPv6:2001::5] addr:fe80::1 src:2001:db8::"), "client[IPv6:IP] addr:IP src:IP")
+        self.assertEqual(clean("from ::ffff:c000:201 to [::ffff:c000:201]:443, src:::ffff:c000:201"), "from IP to [IP]:443, src:IP")
         self.assertEqual(clean("ping 2001:db8::{1,2}, 2001:db8::*, {2001:db8::}"), "ping IP{1,2}, IP*, {IP}")
         plain = "serde::de::Error at 12:34:56, std::fs::read, a::before, 0000:01:00.0, ::1 and [::]:3773"
         self.assertEqual(clean(plain), plain)
-        plain = "use cc::{Build, Tool}; use cc::*; use a::b::{c, d};"
+        plain = "address already in use ::1:3773; ::1:22: refused; use cc::{Build, Tool}; use cc::*; use a::b::{c, d};"
         self.assertEqual(clean(plain), plain)
 
 
