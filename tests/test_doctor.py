@@ -336,6 +336,24 @@ class ParserTests(unittest.TestCase):
         self.assertIn("DNS", detail)
         self.assertEqual(doctor.connect_log_status(down + up)[0], doctor.OK)
 
+    def test_codex_needs_the_current_manifest_or_a_user_link(self):
+        box = object.__new__(doctor.Box)
+        box.home = Path("/home/tester")
+        notes = 'See "agent notes"\n'
+        setting = "developer_instructions = " + json.dumps(notes)
+        files = {doctor.MANIFEST: notes, doctor.CLAUDE_MANAGED / "CLAUDE.md": notes}
+        with mock.patch.object(doctor, "read", side_effect=lambda path: files.get(path, "")):
+            for config in ("# " + setting, 'developer_instructions = ""', 'developer_instructions = "old"',
+                           "[features]\n" + setting, 'developer_instructions = "unfinished'):
+                with self.subTest(config=config):
+                    files[doctor.CODEX_MANAGED] = config
+                    self.assertEqual(doctor.manifest_linked(box), (doctor.WARN, "the manifest is not loaded in Codex"))
+            files[doctor.CODEX_MANAGED] = "# Managed\n" + setting + "\n[features]\nshell_snapshot = false\n"
+            self.assertEqual(doctor.manifest_linked(box)[0], doctor.OK)
+            files[doctor.CODEX_MANAGED] = ""
+            files[box.home / ".codex/AGENTS.md"] = str(doctor.MANIFEST)
+            self.assertEqual(doctor.manifest_linked(box)[0], doctor.OK)
+
     def test_version_points_to_the_newest_release(self):
         def status(*lines, newest="version=0.0.10\nstage=alpha\ncommit=" + "b" * 40):
             return doctor.version_status("\n".join(map(json.dumps, lines)), newest)
