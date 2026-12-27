@@ -464,6 +464,45 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(clean(tab_bomb), "[redacted]\nssh: ok")
         self.assertLess(doctor.time.monotonic() - start, 1.0)
 
+        # Prefixed logs (journalctl / docker compose), indentation, and short unpadded fragments.
+        journal_complete = (
+            f"Dec 27 12:00:01 box sshd[123]: {mark}BEGIN RSA PRIVATE KEY{mark}\n"
+            "Dec 27 12:00:01 box sshd[123]: MIIEpAIBAAKCAQEA/1234/5678\n"
+            "Dec 27 12:00:02 box sshd[123]: abcd/efgh==\n"
+            f"Dec 27 12:00:02 box sshd[123]: {mark}END RSA PRIVATE KEY{mark}\n"
+            "Dec 27 12:00:02 box sshd[123]: Permission denied"
+        )
+        self.assertEqual(
+            clean(journal_complete),
+            "Dec 27 12:00:01 box sshd[123]: [redacted]\nDec 27 12:00:02 box sshd[123]: Permission denied",
+        )
+        journal_trunc = (
+            f"Dec 27 12:00:01 box sshd[123]: {mark}BEGIN RSA PRIVATE KEY{mark}\n"
+            "Dec 27 12:00:01 box sshd[123]: MIIEpAIBAAKCAQEA/1234/5678\n"
+            "Dec 27 12:00:02 box sshd[123]: AQIDBAUGBwgJ\n"
+            "Dec 27 12:00:02 box sshd[123]: ssh: Permission denied"
+        )
+        self.assertEqual(
+            clean(journal_trunc),
+            "Dec 27 12:00:01 box sshd[123]: [redacted]\nDec 27 12:00:02 box sshd[123]: ssh: Permission denied",
+        )
+        compose_trunc = (
+            f"web-1  | {mark}BEGIN PRIVATE KEY{mark}\n"
+            "web-1  | MIIEpAIBAAKCAQEA/foo/1234\n"
+            "web-1  | error: bad config"
+        )
+        self.assertEqual(clean(compose_trunc), "web-1  | [redacted]\nweb-1  | error: bad config")
+        indented = (
+            f"key:\n    {mark}BEGIN PRIVATE KEY{mark}\n"
+            "    MIIEpAIBAAKCAQEA/foo/1234/5678\n    AQIDBAUGBwgJ\n    ssh: Permission denied"
+        )
+        self.assertEqual(clean(indented), "key:\n    [redacted]\n    ssh: Permission denied")
+        self.assertEqual(clean(f"{mark}BEGIN PRIVATE KEY{mark}\nAQIDBAUGBwgJ\nfailed"), "[redacted]\nfailed")
+        self.assertEqual(
+            clean(f"{mark}BEGIN PGP PRIVATE KEY BLOCK{mark}\nComment: user's backup\n\nlQOYBF\n=abcd\nfailed"),
+            "[redacted]\nfailed",
+        )
+
         # A truncated block must not swallow diagnostics before a later complete block.
         mixed = (f"{mark}BEGIN PRIVATE KEY{mark}\nMIIEpAIBAAKCAQEA/foo/1234/5678\n"
                  "ssh: Permission denied\n"

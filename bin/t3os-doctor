@@ -1325,11 +1325,36 @@ def check_host(target: str, source: str) -> dict:
 _PEM_BEGIN = re.compile(r"-----BEGIN ([A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----")
 _PEM_HEADER = re.compile(r"(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset):")
 _PEM_BODY = re.compile(r"(?:[A-Za-z0-9+/]{16,}={0,2}|[A-Za-z0-9+/]+={1,2}|=[A-Za-z0-9+/]{4})")
-_PEM_SHORT = re.compile(r"[A-Za-z0-9+/]{1,76}={0,2}")
+_PEM_TOKEN = re.compile(r"[A-Za-z0-9+/]{4,15}")
+
+
+def _is_pem_fragment(token: str) -> bool:
+    """Short unpadded Base64 fragment (4-15 chars) without matching plain single-case words."""
+    classes = (
+        any("A" <= c <= "Z" for c in token)
+        + any("a" <= c <= "z" for c in token)
+        + any("0" <= c <= "9" for c in token)
+        + any(c in "+/" for c in token)
+    )
+    return classes >= 2
+
+
+def _strip_key_prefix(line: str, prefix: str, tag: str) -> Tuple[str, int]:
+    """Strip matching indentation or a log prefix (journalctl / docker compose) from a line."""
+    if prefix:
+        if line.startswith(prefix):
+            return line[len(prefix):], len(prefix)
+        if tag:
+            idx = line.find(tag)
+            if idx != -1 and idx <= len(prefix) + 8:
+                off = idx + len(tag)
+                return line[off:], off
+    stripped = line.lstrip(" \t")
+    return stripped, len(line) - len(stripped)
 
 
 def mask_private_keys(text: str) -> str:
-    """Scrubs complete and truncated PEM/PGP private key blocks in linear O(N) time."""
+    """Scrubs complete (any log prefix/format) and truncated PEM/PGP private key blocks in O(N) time."""
     if "PRIVATE KEY" not in text:
         return text
     out, pos, n = [], 0, len(text)
@@ -1341,8 +1366,32 @@ def mask_private_keys(text: str) -> str:
         out.append(text[pos:begin.start()])
         end_marker = f"-----END {begin.group(1)}-----"
         i = begin.end()
+
+        # Complete blocks go first, whatever log prefix or indentation sits before each line.
+        # Bound the search to the next BEGIN marker so repeated unclosed headers stay O(N).
+        next_begin = text.find("-----BEGIN ", i)
+        next_end = text.find(end_marker, i, n if next_begin == -1 else next_begin)
+        if next_end != -1:
+            out.append("[redacted]")
+            pos = next_end + len(end_marker)
+            continue
+
         escaped = text.startswith(("\\r\\n", "\\n"), i)
         quote = "'" if begin.start() > 0 and text[begin.start() - 1] == "'" else '"'
+
+        if escaped:
+            ls = max(text.rfind("\\n", 0, begin.start()), text.rfind("\n", 0, begin.start()))
+            ls = ls + (2 if ls != -1 and text.startswith("\\n", ls) else 1 if ls != -1 else 0)
+        else:
+            ls = text.rfind("\n", 0, begin.start()) + 1
+        raw_prefix = text[ls:begin.start()]
+        if raw_prefix and raw_prefix[-1] in ('"', "'"):
+            raw_prefix = ""
+        tag = ""
+        if raw_prefix.strip(" \t"):
+            trimmed = raw_prefix.rstrip(" \t")
+            if trimmed.endswith((":", "|")):
+                tag = trimmed.rsplit(None, 1)[-1] + raw_prefix[len(trimmed):]
 
         def read_sep(idx: int) -> int:
             if escaped:
@@ -1376,46 +1425,34 @@ def mask_private_keys(text: str) -> str:
                 return n
             return nl - 1 if nl > idx and text[nl - 1] == "\r" else nl
 
-        def end_hit(line: str, start: int) -> int:
-            if line == end_marker:
-                return start + len(end_marker)
-            if line.startswith(end_marker) and line[len(end_marker)] in ('"', "'"):
-                return start + len(end_marker)
-            return -1
-
         last_good = i
         while True:
             nxt = read_sep(i)
             if nxt == -1:
                 break
             stop = line_end(nxt)
-            line = text[nxt:stop]
-            hit = end_hit(line, nxt)
-            if hit != -1:
-                last_good = hit
-                break
+            line, off = _strip_key_prefix(text[nxt:stop], raw_prefix, tag)
             if _PEM_HEADER.match(line):
                 i = stop
                 last_good = stop
                 continue
             body = _PEM_BODY.match(line)
             if body and (body.end() == len(line) or line[body.end()] in ('"', "'")):
-                i = nxt + body.end()
+                i = nxt + off + body.end()
                 last_good = i
                 if body.end() < len(line):
+                    break
+                continue
+            frag = _PEM_TOKEN.match(line)
+            if frag and _is_pem_fragment(frag.group()) and (frag.end() == len(line) or line[frag.end()] in ('"', "'")):
+                i = nxt + off + frag.end()
+                last_good = i
+                if frag.end() < len(line):
                     break
                 continue
             if not line.strip(" \t"):
                 i = stop
                 continue
-            if _PEM_SHORT.fullmatch(line):
-                nxt2 = read_sep(stop)
-                if nxt2 != -1:
-                    stop2 = line_end(nxt2)
-                    hit2 = end_hit(text[nxt2:stop2], nxt2)
-                    if hit2 != -1:
-                        last_good = hit2
-                        break
             break
         out.append("[redacted]")
         pos = last_good
