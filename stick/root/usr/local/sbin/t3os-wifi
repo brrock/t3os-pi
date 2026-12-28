@@ -22,10 +22,11 @@ if [ -n "$WIFI_COUNTRY" ] && command -v iw >/dev/null 2>&1; then
   iw reg set "$WIFI_COUNTRY" 2>/dev/null || true
 fi
 command -v netplan >/dev/null 2>&1 || exit 0
-reg_line=
-[ -z "$WIFI_COUNTRY" ] || reg_line=$(printf '      regulatory-domain: "%s"\n' "$WIFI_COUNTRY")
-new=$(printf 'network:\n  version: 2\n  wifis:\n    %s:\n      dhcp4: true\n      optional: true\n%s' "$wifi" "$reg_line"
-  cat /etc/t3os/wifi.yaml)
+new=$(
+  printf 'network:\n  version: 2\n  wifis:\n    %s:\n      dhcp4: true\n      optional: true\n' "$wifi"
+  [ -z "$WIFI_COUNTRY" ] || printf '      regulatory-domain: "%s"\n' "$WIFI_COUNTRY"
+  cat /etc/t3os/wifi.yaml
+)
 file=/etc/netplan/61-t3os-wifi.yaml
 [ "$(cat "$file" 2>/dev/null)" = "$new" ] && exit 0
 umask 077

@@ -358,6 +358,36 @@ PATH=/nonexistent
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("t3os-pi-0.0.8-alpha-abcdef0.img", Path(tmp, ".cache/flash.status").read_text())
 
+    def test_t3os_wifi_emits_valid_yaml_with_regulatory_domain(self):
+        script = (BOX / "usr/local/sbin/t3os-wifi").read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "etc/t3os").mkdir(parents=True)
+            (root / "etc/netplan").mkdir(parents=True)
+            (root / "sys/class/net/wlan0").mkdir(parents=True)
+            (root / "sys/class/rfkill").mkdir(parents=True)
+            (root / "etc/t3os/settings").write_text("WIFI_COUNTRY=GB\n")
+            (root / "etc/t3os/wifi.yaml").write_text(
+                '      access-points:\n        "HomeNet":\n          password: "secretpassword"\n'
+            )
+            fake_bin = root / "bin"
+            fake_bin.mkdir()
+            for cmd in ("udevadm", "iw", "netplan"):
+                p = fake_bin / cmd
+                p.write_text("#!/bin/sh\nexit 0\n")
+                p.chmod(0o755)
+            patched = (
+                script.replace("/etc/t3os", f"{root}/etc/t3os")
+                .replace("/etc/netplan", f"{root}/etc/netplan")
+                .replace("/sys/class/net", f"{root}/sys/class/net")
+                .replace("/sys/class/rfkill", f"{root}/sys/class/rfkill")
+            )
+            env = {**os.environ, "PATH": f"{fake_bin}:{os.environ['PATH']}"}
+            res = subprocess.run(["sh", "-c", patched], env=env, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            out = (root / "etc/netplan/61-t3os-wifi.yaml").read_text()
+            self.assertIn('      regulatory-domain: "GB"\n      access-points:\n', out)
+
 
 if __name__ == "__main__":
     unittest.main()

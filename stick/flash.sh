@@ -111,13 +111,60 @@ if [[ $(uname -s) == Darwin ]]; then
   diskutil unmountDisk "/dev/$disk" || diskutil unmountDisk force "/dev/$disk"
   [[ $(identity) == "$before" ]] || fail "$disk changed before writing started; nothing was written"
   # One sudo for write and check: a slow stick outlasts sudo's 5-minute cache.
-  # cmp shows no progress, so a second dd feeds it.
-  sudo bash -c 'set -eo pipefail
-    export LC_ALL=C # `progress` reads English
-    dd if="$1" of="/dev/r$2" bs=4m status=progress
-    sync
-    echo "t3os: checking"
-    dd if="$1" bs=4m status=progress | cmp -n "$3" - "/dev/$2"' bash "$iso" "$disk" "$size" 2>&1 | progress "$size" || fail "$broken"
+  # Hold /dev/rdiskN open across both phases so macOS diskarbitrationd and
+  # Spotlight cannot auto-mount FAT32 partitions (such as Raspberry Pi
+  # system-boot) and mutate them before every byte is checked.
+  sudo python3 -I - "$iso" "/dev/r$disk" "$size" <<'PYTHON' 2>&1 | progress "$size" || fail "$broken"
+import os, subprocess, sys
+iso, rdev, size = sys.argv[1], sys.argv[2], int(sys.argv[3])
+flags = os.O_RDWR | getattr(os, "O_EXLOCK", 0)
+try:
+    fd = os.open(rdev, flags)
+except OSError:
+    fd = os.open(rdev, os.O_RDWR)
+try:
+    os.environ["LC_ALL"] = "C"  # `progress` reads English
+    write = ["dd", f"if={iso}", "bs=4m", "status=progress"]
+    if subprocess.run(write, stdout=fd).returncode:
+        sys.exit(1)
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    os.sync()
+    print("t3os: checking", flush=True)
+    os.lseek(fd, 0, os.SEEK_SET)
+    chunk = 4 * 1024 * 1024
+    done = 0
+    with open(iso, "rb") as src:
+        while done < size:
+            want = src.read(chunk)
+            if not want:
+                break
+            # Raw character devices on macOS require sector-aligned reads (512 B).
+            read_len = ((len(want) + 511) // 512) * 512
+            buf = bytearray()
+            while len(buf) < read_len:
+                part = os.read(fd, read_len - len(buf))
+                if not part:
+                    break
+                buf.extend(part)
+            got = bytes(buf[:len(want)])
+            if got != want:
+                for i, (a, b) in enumerate(zip(want, got)):
+                    if a != b:
+                        print(f"{iso} {rdev} differ: byte {done + i + 1}", file=sys.stderr, flush=True)
+                        sys.exit(1)
+                print(f"{rdev}: short read at byte {done + len(got)}", file=sys.stderr, flush=True)
+                sys.exit(1)
+            done += len(want)
+            print(f"{done} bytes", end="\r", flush=True)
+    if done != size:
+        print(f"{rdev}: verified {done} of {size} bytes", file=sys.stderr, flush=True)
+        sys.exit(1)
+finally:
+    os.close(fd)
+PYTHON
   diskutil eject "/dev/$disk" || true # the drive is already written and checked
 else
   [[ $disk =~ ^([a-z]+|mmcblk[0-9]+)$ && -b /dev/$disk ]] || fail "give a whole disk like sdb or mmcblk0"

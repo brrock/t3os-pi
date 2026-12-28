@@ -72,6 +72,8 @@ if command -v netplan >/dev/null 2>&1; then
     if /usr/local/sbin/t3os-wifi; then
       rm -f /etc/netplan/50-cloud-init.yaml
       netplan apply || true
+    else
+      netplan apply || true
     fi
   else
     rm -f /etc/netplan/50-cloud-init.yaml
