@@ -11,6 +11,7 @@
 #   - Enough free RAM to hold the compressed .img.xz plus ~512 MiB headroom
 #     (works on 4 GB+ Pis: Pi 4 4/8GB, Pi 400, CM4, Pi 5 4/8/16GB, Pi 500, CM5)
 set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 fail() { echo "pi-reimage: $*" >&2; exit 1; }
 
 img=""
@@ -153,7 +154,10 @@ sync
 sleep 1
 
 echo "t3os-pi: writing image..."
-xz -dc /t3os-pi.img.xz | dd of="${target}" bs=4M conv=fsync
+# Bound dirty page cache so streaming a 4+ GB image from RAM never OOMs on 4 GB Pis.
+echo 16777216 >/proc/sys/vm/dirty_bytes 2>/dev/null || true
+xz -dc /t3os-pi.img.xz | dd of="${target}" bs=4M oflag=direct conv=fsync 2>/dev/null || \
+  xz -dc /t3os-pi.img.xz | dd of="${target}" bs=4M conv=fsync
 sync
 echo 3 >/proc/sys/vm/drop_caches 2>/dev/null || true
 sync

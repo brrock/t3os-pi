@@ -408,10 +408,16 @@ escapes = {n: f"\\u{n:04x}" for n in (*range(0x7f, 0xa0), 0xfffe, 0xffff)}
 def quote(value):
     return json.dumps(value, ensure_ascii=False).translate(escapes)
 
+def quote_pass(value):
+    # Netplan / wpa_supplicant expects a 64-hex raw PSK unquoted when it is not all digits.
+    if len(value) == 64 and all(c in "0123456789abcdefABCDEF" for c in value) and not value.isdigit():
+        return value
+    return quote(value)
+
 print("      access-points:")
 for name in names:
     print(f"        {quote(name)}:")
-    print(f"          password: {quote(password)}")
+    print(f"          password: {quote_pass(password)}")
 PY
 fi
 # An OAuth secret needs tags and the flags that make its node permanent and
@@ -595,6 +601,19 @@ PY
     fi
     mcopy -o -i "$img_spec" "$stage/pi-boot/config.txt" ::/config.txt ||
       { rm -f "$out.part"; fail "could not update config.txt on system-boot partition"; }
+  fi
+  if [[ -n $wifi_country ]]; then
+    for cmdline_src in ::/current/cmdline.txt ::/cmdline.txt; do
+      if mcopy -i "$img_spec" "$cmdline_src" "$stage/pi-boot/cmdline.txt" 2>/dev/null; then
+        if ! grep -q 'cfg80211\.ieee80211_regdom=' "$stage/pi-boot/cmdline.txt"; then
+          sed -i.bak "s|$| cfg80211.ieee80211_regdom=$wifi_country|" "$stage/pi-boot/cmdline.txt"
+          rm -f "$stage/pi-boot/cmdline.txt.bak"
+          mcopy -o -i "$img_spec" "$stage/pi-boot/cmdline.txt" "$cmdline_src" ||
+            { rm -f "$out.part"; fail "could not update cmdline.txt on system-boot partition"; }
+        fi
+        break
+      fi
+    done
   fi
 
   mv "$out.part" "$out"

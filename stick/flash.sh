@@ -108,7 +108,7 @@ if [[ $(uname -s) == Darwin ]]; then
   fits "$(sed -nE 's/^ *Disk Size:.*\(([0-9]+) Bytes\).*/\1/p' <<<"$info")"
   confirm "$(sed -nE 's/^ *(Device \/ Media Name|Disk Size): *([^(]*).*/\2/p' <<<"$info" | tr '\n' ' ')"
   sudo -v
-  diskutil unmountDisk "/dev/$disk"
+  diskutil unmountDisk "/dev/$disk" || diskutil unmountDisk force "/dev/$disk"
   [[ $(identity) == "$before" ]] || fail "$disk changed before writing started; nothing was written"
   # One sudo for write and check: a slow stick outlasts sudo's 5-minute cache.
   # cmp shows no progress, so a second dd feeds it.
